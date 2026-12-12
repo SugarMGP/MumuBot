@@ -8,7 +8,7 @@
     "dev:mock": "VITE_USE_MOCK=1 vite",
     "build": "tsc -b && vite build",
     "typecheck": "tsc --noEmit -p tsconfig.app.json",
-    "lint": "eslint .",
+    "lint": "oxlint .",
     "lint:i18n": "bun scripts/check-i18n.mjs",
     "msw:init": "msw init public --save"
   },
@@ -36,19 +36,15 @@
     "tailwind-merge": "^3.7.3"
   },
   "devDependencies": {
-    "@eslint/js": "^10.0.1",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
-    "eslint": "^10.17.0",
-    "eslint-plugin-react-hooks": "^7.1.1",
-    "globals": "^17.15.0",
     "msw": "^3.0.10",
+    "oxlint": "1.97.0",
     "tailwindcss": "^4.3.5",
-    "typescript": "6.0.3",
-    "typescript-eslint": "^8.75.0",
+    "typescript": "7.0.2",
     "vite": "^8.4.2"
   },
   "msw": {
