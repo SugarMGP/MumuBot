@@ -8,12 +8,12 @@ import (
 	"gorm.io/gorm"
 )
 
-const latestSchemaVersion = 20
+const latestSchemaVersion = 21
 
 // LatestSchemaVersion 返回当前程序支持的数据结构版本。
 func LatestSchemaVersion() int { return latestSchemaVersion }
 
-// RunMigrations 初始化空库或将 v17/v18/v19 原子升级到当前版本，不删除业务数据
+// RunMigrations 初始化空库或将 v17 起的旧库原子升级到当前版本，不删除业务数据
 func RunMigrations(db *gorm.DB) error {
 	if db == nil {
 		return fmt.Errorf("PostgreSQL 未初始化")
@@ -70,6 +70,15 @@ func RunMigrations(db *gorm.DB) error {
 				return err
 			}
 			if err := recordSchemaVersion(tx, 20, "gemini_thinking_config"); err != nil {
+				return err
+			}
+			version = 20
+		}
+		if version == 20 {
+			if err := upgradeV21(tx); err != nil {
+				return err
+			}
+			if err := recordSchemaVersion(tx, 21, "memory_labels_and_life_cues"); err != nil {
 				return err
 			}
 		}
@@ -223,6 +232,20 @@ func validateSchema(db *gorm.DB, expectedVersion int) error {
 			if !db.Migrator().HasColumn("model_profiles", column) {
 				return fmt.Errorf("v20 缺少 model_profiles.%s", column)
 			}
+		}
+	}
+	if expectedVersion >= 21 {
+		for _, column := range []struct{ table, name string }{
+			{"knowledge_items", "suggested_at"}, {"knowledge_items", "labels"},
+			{"knowledge_revisions", "changes"},
+			{"diaries", "flashback_at"}, {"schedules", "free_time"},
+		} {
+			if !db.Migrator().HasColumn(column.table, column.name) {
+				return fmt.Errorf("v21 缺少 %s.%s", column.table, column.name)
+			}
+		}
+		if !db.Migrator().HasIndex("knowledge_items", "idx_knowledge_search_trgm") || !db.Migrator().HasConstraint("knowledge_items", "knowledge_subject_type_pair") {
+			return fmt.Errorf("v21 缺少记忆索引或分类约束")
 		}
 	}
 	var version int

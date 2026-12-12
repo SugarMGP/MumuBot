@@ -274,14 +274,11 @@ func stripHeadEntries(messages []*agentic.Message) []*agentic.Message {
 func renderPinnedMemories(records []memory.KnowledgeRecord) string {
 	lines := make([]string, 0, len(records))
 	for _, record := range records {
-		line := fmt.Sprintf("- #%d [%s] %s", record.ID, record.SubjectType, strings.TrimSpace(record.Label))
-		if content := strings.TrimSpace(record.Content); content != "" {
-			if strings.TrimSpace(record.Label) != "" {
-				line += "：" + content
-			} else {
-				line += " " + content
-			}
+		line := fmt.Sprintf("- #%d [%s/%s] ", record.ID, record.SubjectType, record.MemoryType)
+		if len(record.Labels) > 0 {
+			line += strings.Join(record.Labels, "、") + "："
 		}
+		line += record.Content
 		lines = append(lines, line)
 	}
 	return strings.Join(lines, "\n")

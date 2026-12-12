@@ -28,7 +28,7 @@ const (
 	ProviderGemini = agentic.ProviderGemini
 )
 
-// ModelConfig 是一次模型客户端构建所需的非敏感配置
+// ModelConfig 是一次模型客户端构建所需的配置
 type ModelConfig struct {
 	Provider        string
 	APIKey          string
@@ -36,7 +36,27 @@ type ModelConfig struct {
 	Model           string
 	ReasoningEffort string
 	ThinkingMode    string
+	ThinkingBudget  *int
+	ThinkingLevel   string
 	BodyOverride    string
+}
+
+// GenerationConfig 返回协议的原生推理参数；Chat 的推理字段由客户端 extra 发送
+func (cfg ModelConfig) GenerationConfig() model.GenerationConfig {
+	var config model.GenerationConfig
+	switch cfg.Provider {
+	case ProviderGemini:
+		config.ThinkingTokens = cfg.ThinkingBudget
+		if cfg.ThinkingLevel != "" {
+			level := strings.ToUpper(cfg.ThinkingLevel)
+			config.ThinkingLevel = &level
+		}
+	case ProviderResponses:
+		if cfg.ReasoningEffort != "" {
+			config.ReasoningEffort = &cfg.ReasoningEffort
+		}
+	}
+	return config
 }
 
 // NewClient 按指定档案创建模型客户端；不做进程级缓存
@@ -88,12 +108,10 @@ func NewClient(cfg ModelConfig) (model.Model, error) {
 		), nil
 	case ProviderGemini:
 		client, err := gemini.New(context.Background(), modelName, gemini.WithGeminiClientConfig(&genai.ClientConfig{
-			APIKey:     apiKey,
-			Backend:    genai.BackendGeminiAPI,
-			HTTPClient: httpClient,
-			HTTPOptions: genai.HTTPOptions{
-				BaseURL: baseURL,
-			},
+			APIKey:      apiKey,
+			Backend:     genai.BackendGeminiAPI,
+			HTTPClient:  httpClient,
+			HTTPOptions: genai.HTTPOptions{BaseURL: baseURL},
 		}))
 		if err != nil {
 			return nil, fmt.Errorf("创建主模型失败: %w", err)
@@ -110,7 +128,7 @@ func Test(ctx context.Context, cfg ModelConfig) error {
 	if err != nil {
 		return err
 	}
-	stream, err := client.GenerateContent(ctx, &model.Request{Messages: []model.Message{model.NewUserMessage("ping")}})
+	stream, err := client.GenerateContent(ctx, &model.Request{GenerationConfig: cfg.GenerationConfig(), Messages: []model.Message{model.NewUserMessage("ping")}})
 	if err != nil {
 		return fmt.Errorf("模型测试失败: %w", err)
 	}

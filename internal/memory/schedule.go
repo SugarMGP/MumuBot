@@ -15,11 +15,12 @@ import (
 // ErrScheduleNotDue 表示日程还没到期或已经被处理过
 var ErrScheduleNotDue = errors.New("日程未到期或已处理")
 
-// Schedule 是通用的一性次或重复时间输入；next_run_at 是程序判断到期的确定事实
+// Schedule 是通用的一次性或重复时间输入；next_run_at 是程序判断到期的确定事实
 type Schedule struct {
 	ID          uint       `gorm:"column:id;primaryKey" json:"id"`
 	TargetKind  string     `gorm:"column:target_kind;type:text;not null" json:"target_kind"`
 	TargetID    int64      `gorm:"column:target_id;not null" json:"target_id"`
+	FreeTime    bool       `gorm:"column:free_time;not null;default:false" json:"free_time,omitempty"`
 	ScheduleKey string     `gorm:"column:schedule_key;type:text;not null;default:''" json:"schedule_key,omitempty"`
 	RunAt       *time.Time `gorm:"column:run_at" json:"run_at,omitempty"`
 	CronExpr    string     `gorm:"column:cron_expr;type:text;not null;default:''" json:"cron_expr,omitempty"`
@@ -79,6 +80,7 @@ func (m *Manager) UpdateSchedule(ctx context.Context, id uint, update ScheduleUp
 			if text == "" {
 				return fmt.Errorf("日程说明不能为空")
 			}
+			row.FreeTime = row.FreeTime && row.Text == text
 			row.Text = text
 		}
 		if update.Enabled != nil {
@@ -92,13 +94,16 @@ func (m *Manager) UpdateSchedule(ctx context.Context, id uint, update ScheduleUp
 		if err := normalizeSchedule(&row); err != nil {
 			return err
 		}
+		row.FreeTime = row.FreeTime && row.Enabled && row.RunAt != nil
+		row.UpdatedAt = time.Now()
 		return tx.Model(&Schedule{}).Where("id=?", row.ID).Updates(map[string]any{
 			"run_at":      row.RunAt,
 			"cron_expr":   row.CronExpr,
 			"next_run_at": row.NextRunAt,
 			"text":        row.Text,
 			"enabled":     row.Enabled,
-			"updated_at":  time.Now(),
+			"free_time":   row.FreeTime,
+			"updated_at":  row.UpdatedAt,
 		}).Error
 	})
 	if err != nil {
@@ -125,32 +130,43 @@ func (m *Manager) CleanupExpiredSchedules(ctx context.Context, now time.Time) er
 
 // ScheduleDelivery 是一次到期投递的持久结果
 type ScheduleDelivery struct {
-	Schedule *Schedule
 	Message  *SessionMessage
 	Entry    *TranscriptEntry
 	WokeLife bool
 }
 
-// DeliverDueSchedule 在事务内重读并锁定日程、推进时间、投递内部信并应用起床状态；
-// advance 由调用方按一次性或重复规则计算下一次时点
-func (m *Manager) DeliverDueSchedule(ctx context.Context, id uint, now time.Time, text string, build func(*SessionMessage) (json.RawMessage, error), advance func(*Schedule, time.Time) (time.Time, bool, error), wakeLife bool) (*ScheduleDelivery, error) {
+// DeliverDueSchedule 只投递计算概况时的那版日程，修改过的安排留给下一次时钟读取
+func (m *Manager) DeliverDueSchedule(ctx context.Context, row Schedule, now time.Time, lifeRunning bool, build func(*SessionMessage, string) (json.RawMessage, error), advance func(*Schedule, time.Time) (time.Time, bool, error)) (*ScheduleDelivery, error) {
 	delivery := &ScheduleDelivery{}
 	err := m.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var row Schedule
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id=?", id).Take(&row).Error; err != nil {
-			if err == gorm.ErrRecordNotFound {
-				return ErrScheduleNotDue
+		// 与 planNext、sleepUntil 保持相同锁序；重置失败状态之前判断是否有待续的工作
+		var state LifeState
+		if row.TargetKind == ConversationKindLife {
+			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("awake", "last_error_code").Where("id=?", LifeTargetID).Take(&state).Error; err != nil {
+				return err
 			}
-			return err
 		}
-		if !row.Enabled || row.NextRunAt.After(now) {
+		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id=? AND updated_at=? AND enabled AND next_run_at<=?", row.ID, row.UpdatedAt, now).Take(&row).Error
+		if err == gorm.ErrRecordNotFound {
 			return ErrScheduleNotDue
+		}
+		if err != nil {
+			return err
 		}
 		nextAt, enabled, err := advance(&row, now)
 		if err != nil {
 			return err
 		}
-		if wakeLife {
+		var cue string
+		lifeNext := row.TargetKind == ConversationKindLife && row.ScheduleKey == LifeNextKey
+		if lifeNext && row.FreeTime && !lifeRunning && state.Awake && state.LastErrorCode == "" {
+			cue, err = pickLifeCue(tx, row.UpdatedAt, now)
+			if err != nil {
+				return err
+			}
+		}
+		if lifeNext && !state.Awake {
 			woke, wakeErr := wakeLifeFromSchedule(tx, now)
 			if wakeErr != nil {
 				return wakeErr
@@ -162,7 +178,9 @@ func (m *Manager) DeliverDueSchedule(ctx context.Context, id uint, now time.Time
 				return err
 			}
 		}
-		msg, entry, err := m.enqueueSessionMessageTx(tx, ConversationKindLife, int64(LifeTargetID), row.TargetKind, row.TargetID, text, build, nil)
+		msg, entry, err := m.enqueueSessionMessageTx(tx, ConversationKindLife, int64(LifeTargetID), row.TargetKind, row.TargetID, row.Text, func(msg *SessionMessage) (json.RawMessage, error) {
+			return build(msg, cue)
+		}, nil)
 		if err != nil {
 			return err
 		}
@@ -177,8 +195,7 @@ func (m *Manager) DeliverDueSchedule(ctx context.Context, id uint, now time.Time
 				return err
 			}
 		}
-		row.NextRunAt, row.Enabled = nextAt, enabled
-		delivery.Schedule, delivery.Message, delivery.Entry = &row, msg, entry
+		delivery.Message, delivery.Entry = msg, entry
 		return nil
 	})
 	if err != nil {
@@ -190,7 +207,7 @@ func (m *Manager) DeliverDueSchedule(ctx context.Context, id uint, now time.Time
 // ErrScheduleTextInvalid 让后台能把说明校验失败映射成稳定错误码
 var ErrScheduleTextInvalid = errors.New("日程说明无效")
 
-// validateScheduleText 与内部投信正文共用同一条上限，避免保存成功却永远投递失败
+// validateScheduleText 限制日程说明长度，不限制内部投信
 func validateScheduleText(text string) error {
 	if text == "" {
 		return fmt.Errorf("%w：不能为空", ErrScheduleTextInvalid)

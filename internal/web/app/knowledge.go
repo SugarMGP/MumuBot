@@ -18,19 +18,20 @@ func (a *App) handleMemories(w http.ResponseWriter, r *http.Request) {
 	}
 	sortKey, order := services.NormalizeMemorySort(queryString(r, "sort"), queryString(r, "order"))
 	page, pageSize := pageParams(r, defaultListPageSize)
-	filter := services.KnowledgeFilter{
-		MemoryFilter: services.MemoryFilter{
-			SubjectType:   queryString(r, "subject_type"),
-			SubjectTarget: queryString(r, "subject_target"),
-			MemoryType:    queryString(r, "memory_type"),
-			Status:        status,
-			Keyword:       queryString(r, "keyword"),
-			Sort:          sortKey,
-			Order:         order,
-			Page:          page,
-			PageSize:      pageSize,
-		},
-		UserID: queryInt64(r, "user_id"),
+	filter := services.MemoryFilter{
+		SubjectType:   queryString(r, "subject_type"),
+		SubjectTarget: queryString(r, "subject_target"),
+		MemoryType:    queryString(r, "memory_type"),
+		Status:        status,
+		Keyword:       queryString(r, "keyword"),
+		Sort:          sortKey,
+		Order:         order,
+		Page:          page,
+		PageSize:      pageSize,
+	}
+	if err := memory.ValidateMemoryFilter(filter.SubjectType, filter.MemoryType); err != nil {
+		a.failFromError(w, r, err)
+		return
 	}
 	result, err := a.admin.ListKnowledge(filter)
 	if err != nil {
@@ -41,7 +42,9 @@ func (a *App) handleMemories(w http.ResponseWriter, r *http.Request) {
 	for _, item := range result.Items {
 		items = append(items, memoryItemDTO(item))
 	}
-	respondData(w, http.StatusOK, listResponse(items, result.Total, result.Page, result.PageSize), nil)
+	data := listResponse(items, result.Total, result.Page, result.PageSize)
+	data["types_by_subject"] = memory.MemoryTypes
+	respondData(w, http.StatusOK, data, nil)
 }
 
 func (a *App) handleMemoryDetail(w http.ResponseWriter, r *http.Request) {
@@ -56,7 +59,7 @@ func (a *App) handleMemoryDetail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	respondData(w, http.StatusOK, memoryDetailResponse{
-		Item:      memoryItemDTO(detail.Item),
+		Item: memoryItemDTO(detail.Item), Types: memory.MemoryTypes[detail.Item.SubjectType],
 		Revisions: detail.Revisions,
 	}, nil)
 }
@@ -76,9 +79,9 @@ func (a *App) handleMemoryUpdate(w http.ResponseWriter, r *http.Request) {
 		content := strings.TrimSpace(*body.Content)
 		body.Content = &content
 	}
+	editing := body.Content != nil || body.Pinned != nil || body.Labels != nil || body.MemoryType != ""
 	if body.Version == 0 || (body.Status != "" && body.Status != "archived") ||
-		(body.Status == "archived" && (body.Content != nil || body.Pinned != nil)) ||
-		(body.Status == "" && body.Content == nil && body.Pinned == nil) ||
+		(body.Status == "archived") == editing ||
 		(body.Content != nil && (*body.Content == "" || utf8.RuneCountInString(*body.Content) > 8000)) {
 		a.failBadRequest(w, "")
 		return
@@ -102,7 +105,7 @@ func memoryItemDTO(item memory.KnowledgeRecord) memoryDTO {
 		SubjectType:    item.SubjectType,
 		SubjectTarget:  item.SubjectTarget,
 		MemoryType:     item.MemoryType,
-		Label:          item.Label,
+		Labels:         item.Labels,
 		Content:        item.Content,
 		Pinned:         item.Pinned,
 		Status:         item.Status,

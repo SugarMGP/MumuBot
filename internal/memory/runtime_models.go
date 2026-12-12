@@ -10,9 +10,6 @@ const (
 	SubjectUser   = "user"
 	SubjectSelf   = "self"
 	SubjectObject = "object"
-
-	MemoryProfile    = "profile"
-	MemoryExperience = "experience"
 )
 
 // ConversationSession 保存单个会话的单调序号，消息编号和可见序号都在事务内分配
@@ -106,7 +103,7 @@ type KnowledgeRecord struct {
 	SubjectType    string     `gorm:"type:text;not null" json:"subject_type"`
 	SubjectTarget  string     `gorm:"type:text;not null" json:"subject_target"`
 	MemoryType     string     `gorm:"type:text;not null" json:"memory_type"`
-	Label          string     `gorm:"type:text;not null;default:''" json:"label"`
+	Labels         []string   `gorm:"type:jsonb;serializer:json;not null" json:"labels"`
 	Content        string     `gorm:"type:text;not null" json:"content"`
 	Pinned         bool       `gorm:"not null;default:false" json:"pinned"`
 	Status         string     `gorm:"type:text;not null;default:'active'" json:"status"`
@@ -121,18 +118,32 @@ type KnowledgeRecord struct {
 
 func (KnowledgeRecord) TableName() string { return "knowledge_items" }
 
+// RevisionChanges 只保存有变化的字段；旧修订没有差异快照
+type RevisionChanges struct {
+	Source     string              `json:"source,omitempty"`
+	Subject    *[2]RevisionSubject `json:"subject,omitempty"`
+	MemoryType *[2]string          `json:"memory_type,omitempty"`
+	Labels     *[2][]string        `json:"labels,omitempty"`
+}
+
+type RevisionSubject struct {
+	Type   string `json:"type"`
+	Target string `json:"target"`
+}
+
 type KnowledgeRevision struct {
-	ID            uint      `gorm:"primaryKey" json:"id"`
-	ItemID        uint      `gorm:"not null" json:"item_id"`
-	Version       uint64    `gorm:"not null" json:"version"`
-	BeforeContent string    `gorm:"type:text;not null;default:''" json:"before_content"`
-	AfterContent  string    `gorm:"type:text;not null;default:''" json:"after_content"`
-	BeforeStatus  string    `gorm:"type:text;not null;default:''" json:"before_status"`
-	AfterStatus   string    `gorm:"type:text;not null;default:''" json:"after_status"`
-	BeforePinned  bool      `gorm:"not null;default:false" json:"before_pinned"`
-	AfterPinned   bool      `gorm:"not null;default:false" json:"after_pinned"`
-	Reason        string    `gorm:"type:text;not null;default:''" json:"reason"`
-	CreatedAt     time.Time `json:"created_at"`
+	Changes       *RevisionChanges `gorm:"type:jsonb;serializer:json" json:"changes,omitempty"`
+	ID            uint             `gorm:"primaryKey" json:"id"`
+	ItemID        uint             `gorm:"not null" json:"item_id"`
+	Version       uint64           `gorm:"not null" json:"version"`
+	BeforeContent string           `gorm:"type:text;not null;default:''" json:"before_content"`
+	AfterContent  string           `gorm:"type:text;not null;default:''" json:"after_content"`
+	BeforeStatus  string           `gorm:"type:text;not null;default:''" json:"before_status"`
+	AfterStatus   string           `gorm:"type:text;not null;default:''" json:"after_status"`
+	BeforePinned  bool             `gorm:"not null;default:false" json:"before_pinned"`
+	AfterPinned   bool             `gorm:"not null;default:false" json:"after_pinned"`
+	Reason        string           `gorm:"type:text;not null;default:''" json:"reason"`
+	CreatedAt     time.Time        `json:"created_at"`
 }
 
 func (KnowledgeRevision) TableName() string { return "knowledge_revisions" }

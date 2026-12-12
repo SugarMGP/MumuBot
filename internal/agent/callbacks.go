@@ -152,7 +152,8 @@ func (c *agentCallbacks) beforeModel(ctx context.Context, args *model.BeforeMode
 	if update != nil {
 		messages = append(messages, update)
 	}
-	session.RecordRequestBoundary(messages)
+	pending := session.RecordRequestBoundary(messages)
+	messages = c.agent.withChatReference(ctx, tc, pending, messages)
 
 	if state := runStateFrom(ctx); state != nil && state.steps != nil && !state.steps.Consume() {
 		return nil, stop(tc, tools.StopReasonBudget, errBudgetExhausted)

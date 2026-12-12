@@ -82,21 +82,24 @@ func (a *Agent) deliverLifeRetry(now time.Time) {
 
 // deliverSchedule 在事务内推进日程并投递内部信，提交成功后才写内存并请求调度
 func (a *Agent) deliverSchedule(row memory.Schedule, now time.Time) {
-	wakeLife := row.ScheduleKey == memory.LifeNextKey
+	lifeRunning := a.sessionRunning(memory.ConversationKindLife, memory.LifeTargetID)
 	extraSummary := ""
 	if row.TargetKind == memory.ConversationKindLife {
-		if state, err := a.memory.GetLifeState(a.ctx); err == nil && state != nil && wakeLife && !state.Awake && state.SleepStartedAt != nil {
+		if state, err := a.memory.GetLifeState(a.ctx); err == nil && state != nil && row.ScheduleKey == memory.LifeNextKey && !state.Awake && state.SleepStartedAt != nil {
 			extraSummary = a.sleepSummaryText(a.ctx, *state.SleepStartedAt, now)
 		} else {
 			extraSummary = a.lifeActivitySummaryText(a.ctx, row.UpdatedAt, now)
 		}
 	}
 	var message *agentic.Message
-	build := func(msg *memory.SessionMessage) (json.RawMessage, error) {
+	build := func(msg *memory.SessionMessage, cue string) (json.RawMessage, error) {
 		body := scheduleMessageBody(row, now)
 		body += fmt.Sprintf("\n内部消息编号：%d", msg.ID)
 		if extraSummary != "" {
 			body += "\n\n" + extraSummary
+		}
+		if cue != "" {
+			body += "\n\n" + cue
 		}
 		message = agentic.UserAgenticMessage(body)
 		message.Extra = map[string]any{
@@ -106,7 +109,7 @@ func (a *Agent) deliverSchedule(row memory.Schedule, now time.Time) {
 		}
 		return sonic.Marshal(message)
 	}
-	delivery, err := a.memory.DeliverDueSchedule(a.ctx, row.ID, now, row.Text, build, a.advanceSchedule, wakeLife)
+	delivery, err := a.memory.DeliverDueSchedule(a.ctx, row, now, lifeRunning, build, a.advanceSchedule)
 	if err != nil {
 		switch {
 		case errors.Is(err, memory.ErrScheduleNotDue):
@@ -125,12 +128,8 @@ func (a *Agent) deliverSchedule(row memory.Schedule, now time.Time) {
 	if delivery.WokeLife {
 		a.lifeAsleep.Store(false)
 	}
-	if message != nil && delivery.Entry != nil && delivery.Message != nil {
-		a.sessions.get(row.TargetKind, row.TargetID).AppendAgentMessage(message, delivery.Entry.ID, delivery.Message.CreatedAt, true, true)
-	}
-	if delivery.Message != nil {
-		a.scheduleSessionThink(row.TargetKind, row.TargetID, delivery.Message.CreatedAt)
-	}
+	a.sessions.get(row.TargetKind, row.TargetID).AppendAgentMessage(message, delivery.Entry.ID, delivery.Message.CreatedAt, true, true)
+	a.scheduleSessionThink(row.TargetKind, row.TargetID, delivery.Message.CreatedAt)
 }
 
 // advanceSchedule 计算下一次时点：一次性日程投递后结束，重复日程按 cron 推进
@@ -163,15 +162,12 @@ func scheduleMessageBody(row memory.Schedule, now time.Time) string {
 	if row.ScheduleKey == memory.LifeNextKey {
 		lines = append(lines, "这是你留给自己的下一次查看；如果它同时是起床时间，程序已经恢复醒着的状态。")
 	}
-	if strings.TrimSpace(row.Text) == "" {
-		return strings.Join(lines, "\n")
-	}
-	lines = append(lines, "", strings.TrimSpace(row.Text))
+	lines = append(lines, "", row.Text)
 	return strings.Join(lines, "\n")
 }
 
 func (a *Agent) sleepSummaryText(ctx context.Context, from, to time.Time) string {
-	items, total, err := a.memory.SummarizeSleepMessages(ctx, from, to, a.bot.GetSelfID())
+	items, total, err := a.memory.SummarizeSleepMessages(ctx, from, to, a.BotSelfID())
 	if err != nil {
 		zap.L().Warn("聚合睡眠期间消息失败", zap.Error(err))
 		return ""
@@ -180,7 +176,7 @@ func (a *Agent) sleepSummaryText(ctx context.Context, from, to time.Time) string
 }
 
 func (a *Agent) lifeActivitySummaryText(ctx context.Context, from, to time.Time) string {
-	summary, err := a.memory.SummarizeLifeActivitySince(ctx, from, to, a.bot.GetSelfID())
+	summary, err := a.memory.SummarizeLifeActivitySince(ctx, from, to, a.BotSelfID())
 	if err != nil {
 		zap.L().Warn("聚合生活期间实际活动失败", zap.Error(err))
 		return "【期间实际活动核对暂不可用｜系统事实】系统未能读取完整活动记录，不能据此判断期间是否有新消息或工具调用。"

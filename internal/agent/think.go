@@ -202,11 +202,7 @@ func (a *Agent) thinkGroup(groupID int64) {
 		zap.L().Warn("群聊本轮步数已用完", zap.Int64("group_id", groupID))
 		return
 	}
-	chatAgent, err := a.newChatAgent(generation, generation.groupTools)
-	if err != nil {
-		zap.L().Warn("构建群聊运行态失败", zap.Int64("group_id", groupID), zap.Error(err))
-		return
-	}
+	chatAgent := a.newRoleAgent("chat", generation.roleModel, generation.groupTools)
 	messages, err := a.assembleMessages(ctx, session)
 	if err != nil {
 		zap.L().Warn("装配群聊上下文失败", zap.Int64("group_id", groupID), zap.Error(err))

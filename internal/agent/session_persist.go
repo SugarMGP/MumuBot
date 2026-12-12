@@ -63,18 +63,6 @@ func (s *Session) AppendSeenMessage(msg *agentic.Message, transcriptID uint, vis
 	s.seen = append(s.seen, sessionEntry{msg: msg, transcriptID: transcriptID, visibleSeq: visibleSeq})
 }
 
-// AppendSeenObservation 恢复已进入模型的观察事件，保留 user 标记供分段和窗口统计
-func (s *Session) AppendSeenObservation(msg *agentic.Message, transcriptID uint, visibleSeq uint64) {
-	if msg == nil {
-		return
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	tagTranscriptEntryID(msg, transcriptID)
-	user := &sessionUser{Msg: msg, TranscriptID: transcriptID, IsObservation: true}
-	s.seen = append(s.seen, sessionEntry{user: user, msg: msg, transcriptID: transcriptID, visibleSeq: visibleSeq})
-}
-
 func (s *Session) ApplyVisibleSeqs(seqs map[uint]uint64) {
 	if len(seqs) == 0 {
 		return
@@ -118,14 +106,4 @@ func (s *Session) hasTranscriptLocked(transcriptID uint) bool {
 		}
 	}
 	return false
-}
-
-// RestorePendingMaintenanceHint 恢复尚未进入模型输入的维护提醒
-func (s *Session) RestorePendingMaintenanceHint(payload *agentic.Message, transcriptID uint) {
-	if payload == nil {
-		return
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.pending = append(s.pending, &sessionUser{Msg: payload, Text: agenticMessageText(payload), IsMaintenanceHint: true, TranscriptID: transcriptID, Order: s.nextOrderLocked()})
 }

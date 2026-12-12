@@ -265,7 +265,8 @@ const zhCN = {
     emptyReason: "-",
   },
   memories: {
-    edit: "修改内容", editHint: "仅可修改有效记忆，正文最多 8000 字。", content: "记忆正文",
+    labels: "标签（每行一个）",
+    edit: "编辑记忆", editHint: "最多 12 个标签，每个 64 字以内。黑话和接话方式需要触发词，正文最多 8000 字。", content: "记忆正文",
     pin: "置顶", unpin: "取消置顶", saved: "记忆已更新", reload: "重新读取", discard: "放弃修改",
     delete: "永久删除", deleteTitle: "永久删除这条记忆？",
     deleteBody: "这条记忆及全部修订记录将永久删除，无法恢复。已有聊天、摘要和日记不受影响。",
@@ -296,6 +297,12 @@ const zhCN = {
     notPinned: "否",
     back: "返回记忆列表",
     pinnedBadge: "置顶记忆",
+    expired: "保留期到期",
+    adminArchive: "管理员归档",
+    adminEdit: "管理员修订",
+    subjectChange: "主体：{{before}} → {{after}}",
+    typeChange: "类型：{{before}} → {{after}}",
+    labelChange: "标签：{{before}} → {{after}}",
     revisions: "修订历史",
     noRevisions: "暂无修订记录",
     version: "版本 {{version}}",
@@ -683,7 +690,7 @@ const zhCN = {
 
       reasoningEffort: "推理强度",
       thinkingBudget: "思考预算",
-      thinkingBudgetHint: "留空表示不指定；-1 为动态思考，0 为关闭思考，正整数为 token 上限",
+      thinkingBudgetHint: "填写思考等级时忽略预算。留空表示不指定；-1 为动态思考，0 为关闭思考，正整数为 token 上限",
       thinkingLevel: "思考等级",
       thinkingBudgetValue: "预算 {{value}}",
 
@@ -766,6 +773,7 @@ const zhCN = {
       mcpFailure: "连接失败：{{reason}}",
       mcpUnknown: "未知原因",
       mcpErrors: {
+        config_failed: "无法读取服务配置",
         connect_failed: "无法连接服务",
         initialize_failed: "初始化失败",
         tool_discovery_failed: "读取工具失败",
@@ -863,6 +871,7 @@ const zhCN = {
     },
   },
   errors: {
+    memory_classification: "请检查类型和标签。黑话和接话方式至少需要一个含文字的两字以上标签。",
     memory_not_editable: "这条记忆已归档或到期，不能修改。请重新读取。",
     memory_duplicate: "已有相同内容的有效记忆，请先查看现有条目。",
     memory_delete_active: "只能永久删除已归档的记忆。",
@@ -920,8 +929,11 @@ const zhCN = {
       unknown: "未分类",
     },
     memoryType: {
-      profile: "画像",
-      experience: "经历",
+      profile: "长期事实",
+      experience: "经历与事件",
+      interest: "个人兴趣",
+      term: "术语与黑话",
+      expression: "接话方式",
       unknown: "未分类",
     },
     subjectType: {

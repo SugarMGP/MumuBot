@@ -54,7 +54,7 @@ func NewMCPManager(refs *refstore.Store) *Manager {
 }
 
 // Load 连接指定的 MCP 服务器；单个失败只让该服务不可用，不阻断其它能力
-func (m *Manager) Load(ctx context.Context, servers []ServerConfig) error {
+func (m *Manager) Load(ctx context.Context, servers []StoredServer) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if ctx == nil {
@@ -62,11 +62,18 @@ func (m *Manager) Load(ctx context.Context, servers []ServerConfig) error {
 	}
 	const initTimeout = 30 * time.Second
 	usedNames := map[string]int{}
-	for _, server := range servers {
-		if !server.Enabled {
+	for _, row := range servers {
+		if !row.Enabled {
 			continue
 		}
-		status := ServerStatus{Name: server.Name, Enabled: true}
+		status := ServerStatus{Name: row.Name, Enabled: true}
+		server, err := decryptServer(row)
+		if err != nil {
+			status.ErrorCode = "config_failed"
+			m.statuses = append(m.statuses, status)
+			zap.L().Warn("读取 MCP 服务配置失败", zap.String("name", row.Name), zap.Error(err))
+			continue
+		}
 		if server.Type != "sse" && server.Type != "stdio" {
 			status.ErrorCode = "connect_failed"
 			m.statuses = append(m.statuses, status)
@@ -80,8 +87,7 @@ func (m *Manager) Load(ctx context.Context, servers []ServerConfig) error {
 			setName = fmt.Sprintf("%s-%d", setName, usedNames[setName])
 		}
 		toolset := mcptool.NewMCPToolSet(connectionConfig(server), mcptool.WithName(setName))
-		err := toolset.Init(initCtx)
-		if err != nil {
+		if err := toolset.Init(initCtx); err != nil {
 			cancel()
 			_ = toolset.Close()
 			status.ErrorCode = "connect_failed"
@@ -102,7 +108,6 @@ func (m *Manager) Load(ctx context.Context, servers []ServerConfig) error {
 		m.statuses = append(m.statuses, status)
 		zap.L().Info("已连接 MCP 服务器", zap.String("name", server.Name), zap.Int("tools", len(items)))
 	}
-	return nil
 }
 
 func connectionConfig(server ServerConfig) mcptool.ConnectionConfig {

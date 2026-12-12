@@ -74,7 +74,9 @@ GitHub Releases provide Linux and Windows packages: executable, Chinese and Engl
 
 ### Build from Source
 
-Source builds need Go 1.26.11+ and Bun 1.4.4+:
+The worker image ships with `yt-dlp`, `ffmpeg` and `ffprobe` for public Bilibili videos, parts, available subtitles and frame extraction. Update the worker image and recreate its container to use them.
+
+Source builds need Go 1.27.5+ and Bun 1.4.5+:
 
 ```bash
 git clone https://github.com/SugarMGP/MumuBot.git

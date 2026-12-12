@@ -22,7 +22,7 @@ type SearchMemoryInputV2 struct {
 	ExcludeKeywords []string `json:"exclude_keywords,omitempty" description:"排除关键词"`
 	SubjectType     string   `json:"subject_type,omitempty" description:"group/user/self/object"`
 	SubjectTarget   string   `json:"subject_target,omitempty" description:"user 填 QQ 号，group 填群号，object 填新梗/事物/项目名称，self 固定为 self"`
-	MemoryType      string   `json:"memory_type,omitempty" description:"profile 是稳定定义/身份/偏好/结论，experience 是具体经历与约定"`
+	MemoryType      string   `json:"memory_type,omitempty" description:"按主体的记忆类型精确筛选，例如 interest、term、expression"`
 	UpdatedFrom     string   `json:"updated_from,omitempty" description:"更新时间下限，格式 2006-01-02 或 RFC3339"`
 	UpdatedTo       string   `json:"updated_to,omitempty" description:"更新时间上限，格式 2006-01-02 或 RFC3339"`
 	Cursor          string   `json:"cursor,omitempty" description:"上一页返回的 cursor"`
@@ -30,7 +30,7 @@ type SearchMemoryInputV2 struct {
 }
 
 type ReadMemoryInputV2 struct {
-	ItemID uint `json:"item_id" description:"searchMemory 或 getUserProfile 返回的记忆条目 ID"`
+	ItemID uint `json:"item_id" description:"记忆条目 ID，可从搜索、人物档案或兴趣线索取得"`
 }
 
 type ManageMemoryInputV2 struct {
@@ -38,15 +38,15 @@ type ManageMemoryInputV2 struct {
 }
 
 type MemoryChangeInput struct {
-	Action        string `json:"action" description:"create/update/archive；归档后不可恢复"`
-	ItemID        uint   `json:"item_id,omitempty" description:"update/archive 必填；update 须先在本轮 readMemory，archive 可直接按 ID；create 省略"`
-	SubjectType   string `json:"subject_type,omitempty" description:"create 必填；update 可纠正主体类型，省略沿用；group/user/self/object"`
-	SubjectTarget string `json:"subject_target,omitempty" description:"create 必填；update 可纠正归属，改变主体类型时同时填写；user 填 QQ，group 填群号，object 填名称，self 固定 self"`
-	MemoryType    string `json:"memory_type,omitempty" description:"create 必填；update 可纠正类型，省略沿用；profile 是稳定身份和偏好，experience 是具体经历"`
-	Label         string `json:"label,omitempty" description:"简短标题；update 省略沿用旧值"`
-	Content       string `json:"content,omitempty" description:"create 必填，最多8000字符；update 仅修订同一事实的措辞，省略沿用；新语义用 create"`
-	Pinned        *bool  `json:"pinned,omitempty" description:"是否常驻上下文并免于自然遗忘；create 默认 false，update 省略沿用"`
-	Reason        string `json:"reason,omitempty" description:"这次修订或归档的真实原因"`
+	Action        string   `json:"action" description:"create/update/archive；归档后不可恢复"`
+	ItemID        uint     `json:"item_id,omitempty" description:"update/archive 必填，须先在本轮 readMemory；create 省略"`
+	SubjectType   string   `json:"subject_type,omitempty" description:"create 必填；update 可纠正主体类型，省略沿用；group/user/self/object"`
+	SubjectTarget string   `json:"subject_target,omitempty" description:"create 必填；update 可纠正归属，改变主体类型时同时填写；user 填 QQ，group 填群号，object 填名称，self 固定 self"`
+	MemoryType    string   `json:"memory_type,omitempty" description:"create 必填，update 省略沿用。所有主体可记事实 profile、事件 experience；仅 self 可记兴趣 interest，仅 group/object 可记词义 term，仅 group 可记接话方式 expression"`
+	Labels        []string `json:"labels,omitempty" description:"同一事物的多种叫法，或表达方式的触发短语。最多 12 个，每个 1 至 64 字；update 整组替换，省略保留，空数组清除。term 和 expression 必填有效触发词"`
+	Content       string   `json:"content,omitempty" description:"create 必填，最多8000字符；update 仅修订同一事实的措辞，省略沿用；新语义用 create"`
+	Pinned        *bool    `json:"pinned,omitempty" description:"是否常驻上下文并免于自然遗忘；create 默认 false，update 省略沿用"`
+	Reason        string   `json:"reason,omitempty" description:"这次修订或归档的真实原因"`
 }
 
 type SearchTopicsInput struct {
@@ -182,22 +182,11 @@ func manageMemoryV2(ctx context.Context, input *ManageMemoryInputV2) (any, error
 	for _, raw := range input.Changes {
 		change := memory.MemoryChange{
 			Action: raw.Action, ItemID: raw.ItemID, SubjectType: raw.SubjectType,
-			SubjectTarget: raw.SubjectTarget, MemoryType: raw.MemoryType, Label: raw.Label,
+			SubjectTarget: raw.SubjectTarget, MemoryType: raw.MemoryType, Labels: raw.Labels,
 			Content: raw.Content, Pinned: raw.Pinned, Reason: raw.Reason,
 		}
-		if raw.Action == "update" {
-			version, ok := tc.MemoryVersion(raw.ItemID)
-			if !ok {
-				if _, readErr := tc.MemoryMgr.ReadMemory(ctx, raw.ItemID); readErr != nil {
-					return nil, fmt.Errorf("记忆 %d 无法更新：%w", raw.ItemID, readErr)
-				}
-				return nil, fmt.Errorf("修改记忆 %d 前必须先用 readMemory 完整读取", raw.ItemID)
-			}
-			change.ExpectedVersion = version
-		} else if raw.Action == "archive" {
-			if version, ok := tc.MemoryVersion(raw.ItemID); ok {
-				change.ExpectedVersion = version
-			}
+		if raw.Action == "update" || raw.Action == "archive" {
+			change.ExpectedVersion, _ = tc.MemoryVersion(raw.ItemID)
 		}
 		changes = append(changes, change)
 	}
@@ -206,8 +195,11 @@ func manageMemoryV2(ctx context.Context, input *ManageMemoryInputV2) (any, error
 		return nil, err
 	}
 	for _, result := range results {
-		tc.MarkMemoryRead(result.ItemID, result.Version)
+		if result.Action == "update" {
+			tc.MarkMemoryRead(result.ItemID, result.Version)
+		}
 	}
+	tc.ChatReference, tc.ChatReferenceAnchor = nil, nil
 	tc.MemoryMaintained = true
 	return map[string]any{"success": true, "results": results}, nil
 }
@@ -475,11 +467,11 @@ func NewSearchMemoryToolV2() (tool.Tool, error) {
 }
 
 func NewReadMemoryToolV2() (tool.Tool, error) {
-	return newFunctionTool("readMemory", "读取一条仍有效的记忆及当前版本；搜索只有预览，更新或归档前请在本轮先完整读取。长结果外置时用 readToolResult 续读，不能靠预览猜全文；已归档或遗忘的条目不可读取。", readMemoryV2)
+	return newFunctionTool("readMemory", "读取一条仍有效的记忆及当前版本；搜索只有预览，更新或归档前须在本轮先完整读取。长结果外置时用 readToolResult 续读，不能靠预览猜全文；已归档或遗忘的条目不可读取。", readMemoryV2)
 }
 
 func NewManageMemoryToolV2() (tool.Tool, error) {
-	return newFunctionTool("manageMemory", "批量创建、修订或归档长期记忆（user 存人物偏好/经历，group 存群文化，object 存查明的新梗/事物/项目/复杂结论，self 存自身认知与经验），全部成功或全部回滚。update 必须先在本轮 readMemory；archive 可直接按 ID，若本轮读过同一条则同时校验版本。搜索和置顶注入不算已完整读取。语义变化或新经历请新建，措辞、置顶以及存错的类型和主体可修订，省略字段沿用旧值；归档不可恢复。只有需要常驻上下文的稳定事实才置顶，不为避免遗忘全部置顶。版本冲突时重新读取再决定。", manageMemoryV2)
+	return newFunctionTool("manageMemory", "批量创建、修订或归档长期记忆（user 存人物偏好/经历，group 存群文化，object 存查明的新梗/事物/项目/复杂结论，self 存自身认知与经验），全部成功或全部回滚。update 和 archive 都要先在本轮 readMemory，搜索和置顶预览不算。语义变化或新经历请新建，措辞、类型、标签、置顶和存错的归属可修订，省略字段沿用旧值；归档不可恢复。只有需要常驻上下文的稳定事实才置顶，不为避免遗忘全部置顶。版本冲突时重新读取再决定。", manageMemoryV2)
 }
 
 func NewSearchTopicsTool() (tool.Tool, error) {

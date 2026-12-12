@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useLocation } from "react-router";
-import { memberApi, memoryApi } from "@/api/client-endpoints";
+import { memoryApi } from "@/api/client-endpoints";
 import { EmptyState, FilterPanel } from "@/components/admin/list";
 import { PageHeader } from "@/components/admin/page-header";
 import { PageSkeleton } from "@/components/admin/loading";
@@ -40,33 +40,18 @@ export default function MemoriesPage() {
   const { t } = useTranslation();
   const location = useLocation();
   const { params, update, page } = useQueryParams();
-  const userId = params.get("user_id") || "";
   const sort = params.get("sort") || "updated";
   const order = params.get("order") || "desc";
-  const fromParams = (): FilterState => ({
+  const filters: FilterState = {
     subjectType: params.get("subject_type") || "",
     subjectTarget: params.get("subject_target") || "",
     memoryType: params.get("memory_type") || "",
     keyword: params.get("keyword") || "",
     status: params.get("status") || "",
-  });
-  const [filters, setFilters] = useState<FilterState>(fromParams);
-  const [drafts, setDrafts] = useState<FilterState>(fromParams);
-
-  useEffect(() => {
-    const next = {
-      subjectType: params.get("subject_type") || "",
-      subjectTarget: params.get("subject_target") || "",
-      memoryType: params.get("memory_type") || "",
-      keyword: params.get("keyword") || "",
-      status: params.get("status") || "",
-    };
-    setFilters(next);
-    setDrafts(next);
-  }, [params]);
+  };
 
   const query = useQuery({
-    queryKey: ["memories", filters, sort, order, page, userId],
+    queryKey: ["memories", filters, sort, order, page],
     queryFn: () =>
       memoryApi.list({
         subject_type: filters.subjectType,
@@ -74,7 +59,6 @@ export default function MemoriesPage() {
         memory_type: filters.memoryType,
         status: filters.status,
         keyword: filters.keyword,
-        user_id: userId ? Number(userId) : undefined,
         sort,
         order,
         page,
@@ -82,126 +66,13 @@ export default function MemoriesPage() {
       }),
   });
 
-  const memberQuery = useQuery({
-    queryKey: ["member", userId],
-    queryFn: () => memberApi.list({ keyword: userId, page: 1, page_size: 20 }),
-    enabled: Boolean(userId),
-  });
-  const memberName = memberQuery.data?.items.find(
-    (item) => String(item.user_id) === userId,
-  );
-
-  const submitFilters = (event: React.FormEvent) => {
-    event.preventDefault();
-    setFilters(drafts);
-    update(
-      {
-        subject_type: drafts.subjectType,
-        subject_target: drafts.subjectTarget,
-        memory_type: drafts.memoryType,
-        status: drafts.status,
-        keyword: drafts.keyword,
-      },
-      { resetPage: true },
-    );
-  };
-
+  const types = query.data?.types_by_subject ?? {};
   return (
     <div className="space-y-6">
       <PageHeader title={t("memories.title")} subtitle={t("memories.subtitle")} />
 
       <FilterPanel>
-        <form className="flex flex-wrap items-end gap-3" onSubmit={submitFilters}>
-          <Field label={t("memories.filters.subjectType")} className="w-40">
-            <NativeSelect
-              value={drafts.subjectType}
-              onChange={(event) =>
-                setDrafts((value) => ({ ...value, subjectType: event.target.value }))
-              }
-              aria-label={t("memories.filters.subjectType")}
-            >
-              <option value="">{t("memories.filters.allSubjects")}</option>
-              {["group", "user", "self", "object"].map((value) => (
-                <option key={value} value={value}>
-                  {enumLabel(t, "subjectType", value)}
-                </option>
-              ))}
-            </NativeSelect>
-          </Field>
-          <Field label={t("memories.filters.subjectTarget")} className="w-44">
-            <Input
-              value={drafts.subjectTarget}
-              placeholder={t("memories.filters.subjectTargetPlaceholder")}
-              onChange={(event) =>
-                setDrafts((value) => ({
-                  ...value,
-                  subjectTarget: event.target.value,
-                }))
-              }
-            />
-          </Field>
-          <Field label={t("memories.filters.memoryType")} className="w-40">
-            <NativeSelect
-              value={drafts.memoryType}
-              onChange={(event) =>
-                setDrafts((value) => ({ ...value, memoryType: event.target.value }))
-              }
-              aria-label={t("memories.filters.memoryType")}
-            >
-              <option value="">{t("memories.filters.allTypes")}</option>
-              {["profile", "experience"].map((value) => (
-                <option key={value} value={value}>
-                  {enumLabel(t, "memoryType", value)}
-                </option>
-              ))}
-            </NativeSelect>
-          </Field>
-          <Field label={t("memories.filters.status")} className="w-36">
-            <NativeSelect
-              value={drafts.status}
-              onChange={(event) =>
-                setDrafts((value) => ({ ...value, status: event.target.value }))
-              }
-              aria-label={t("memories.filters.status")}
-            >
-              <option value="">{t("memories.filters.allStatuses")}</option>
-              {["active", "archived"].map((value) => (
-                <option key={value} value={value}>
-                  {enumLabel(t, "memoryStatus", value)}
-                </option>
-              ))}
-            </NativeSelect>
-          </Field>
-          <Field label={t("memories.filters.keyword")} className="min-w-56 flex-1">
-            <Input
-              type="search"
-              value={drafts.keyword}
-              placeholder={t("memories.filters.keywordPlaceholder")}
-              onChange={(event) =>
-                setDrafts((value) => ({ ...value, keyword: event.target.value }))
-              }
-            />
-          </Field>
-          <Button type="submit">
-            {t("common.filter")}
-          </Button>
-        </form>
-        {userId ? (
-          <div className="flex items-center gap-2">
-            <Badge variant="outline">
-              {memberName
-                ? `${memberName.nickname || t("members.qq", { id: userId })} · ${userId}`
-                : `${t("members.qq", { id: userId })}`}
-            </Badge>
-            <Button
-              variant="ghost"
-              size="xs"
-              onClick={() => update({ user_id: undefined }, { resetPage: true })}
-            >
-              {t("common.cancel")}
-            </Button>
-          </div>
-        ) : null}
+        <MemoryFilters key={location.search} filters={filters} types={types} />
       </FilterPanel>
 
       <SortToolbar
@@ -252,9 +123,9 @@ export default function MemoriesPage() {
                       state={{ from: location.pathname + location.search }}
                       className="block font-medium text-foreground hover:text-primary"
                     >
-                      {item.label ? (
+                      {item.labels.length > 0 ? (
                         <>
-                          <span className="font-medium">{item.label}</span>
+                          <span className="line-clamp-2 break-words font-medium">{item.labels.join(" · ")}</span>
                           <p className="mt-1 line-clamp-3 text-sm font-normal leading-6 text-foreground/75">
                             {item.content}
                           </p>
@@ -311,5 +182,105 @@ export default function MemoriesPage() {
         />
       ) : null}
     </div>
+  );
+}
+
+function MemoryFilters({ filters, types }: { filters: FilterState; types: Record<string, string[]> }) {
+  const { t } = useTranslation();
+  const { update } = useQueryParams();
+  const [drafts, setDrafts] = useState(filters);
+  const availableTypes = drafts.subjectType
+    ? types[drafts.subjectType] ?? []
+    : [...new Set(Object.values(types).flat())];
+  const submitFilters = (event: React.FormEvent) => {
+    event.preventDefault();
+    update(
+      {
+        subject_type: drafts.subjectType,
+        subject_target: drafts.subjectTarget,
+        memory_type: drafts.memoryType,
+        status: drafts.status,
+        keyword: drafts.keyword,
+      },
+      { resetPage: true },
+    );
+  };
+
+  return (
+    <form className="flex flex-wrap items-end gap-3" onSubmit={submitFilters}>
+      <Field label={t("memories.filters.subjectType")} className="w-40">
+        <NativeSelect
+          value={drafts.subjectType}
+          onChange={(event) =>
+            setDrafts((value) => ({ ...value, subjectType: event.target.value, subjectTarget: "", memoryType: "" }))
+          }
+          aria-label={t("memories.filters.subjectType")}
+        >
+          <option value="">{t("memories.filters.allSubjects")}</option>
+          {["group", "user", "self", "object"].map((value) => (
+            <option key={value} value={value}>
+              {enumLabel(t, "subjectType", value)}
+            </option>
+          ))}
+        </NativeSelect>
+      </Field>
+      <Field label={t("memories.filters.subjectTarget")} className="w-44">
+        <Input
+          value={drafts.subjectTarget}
+          placeholder={t("memories.filters.subjectTargetPlaceholder")}
+          onChange={(event) =>
+            setDrafts((value) => ({
+              ...value,
+              subjectTarget: event.target.value,
+            }))
+          }
+        />
+      </Field>
+      <Field label={t("memories.filters.memoryType")} className="w-40">
+        <NativeSelect
+          value={drafts.memoryType}
+          onChange={(event) =>
+            setDrafts((value) => ({ ...value, memoryType: event.target.value }))
+          }
+          aria-label={t("memories.filters.memoryType")}
+        >
+          <option value="">{t("memories.filters.allTypes")}</option>
+          {availableTypes.map((value) => (
+            <option key={value} value={value}>
+              {enumLabel(t, "memoryType", value)}
+            </option>
+          ))}
+        </NativeSelect>
+      </Field>
+      <Field label={t("memories.filters.status")} className="w-36">
+        <NativeSelect
+          value={drafts.status}
+          onChange={(event) =>
+            setDrafts((value) => ({ ...value, status: event.target.value }))
+          }
+          aria-label={t("memories.filters.status")}
+        >
+          <option value="">{t("memories.filters.allStatuses")}</option>
+          {["active", "archived"].map((value) => (
+            <option key={value} value={value}>
+              {enumLabel(t, "memoryStatus", value)}
+            </option>
+          ))}
+        </NativeSelect>
+      </Field>
+      <Field label={t("memories.filters.keyword")} className="min-w-56 flex-1">
+        <Input
+          type="search"
+          value={drafts.keyword}
+          placeholder={t("memories.filters.keywordPlaceholder")}
+          onChange={(event) =>
+            setDrafts((value) => ({ ...value, keyword: event.target.value }))
+          }
+        />
+      </Field>
+      <Button type="submit">
+        {t("common.filter")}
+      </Button>
+    </form>
   );
 }

@@ -17,6 +17,6 @@
 
 ## 镜像基线
 
-- worker 镜像固定 Node 24.22.2、Bun 1.4.4、uv 0.13.7 和 Go 版 yq 4.54.2；JavaScript/TypeScript 新任务优先 Bun，依赖 Node 原生兼容的现有工具继续用 Node，不自动改写项目既有锁文件和声明运行时。
-- 常用 CLI 在现有 `rg/jq/git/curl/bash/tmux/python` 基础上补 `fd-find`（实际命令 `fdfind`）、`bat`（实际命令 `batcat`）、`sd`、`file`、`tree`、`7zip`、`poppler-utils`。保留基础命令兼容性，`gh`、媒体、Office、OCR 和浏览器工具按需安装。
+- worker 镜像固定 Node 24.24.0、Bun 1.4.5、uv 0.13.15 和 Go 版 yq 4.54.3；JavaScript/TypeScript 新任务优先 Bun，依赖 Node 原生兼容的现有工具继续用 Node，不自动改写项目既有锁文件和声明运行时。
+- 常用 CLI 在现有 `rg/jq/git/curl/bash/tmux/python` 基础上补 `fd-find`（实际命令 `fdfind`）、`bat`（实际命令 `batcat`）、`sd`、`file`、`tree`、`7zip`、`poppler-utils`。保留基础命令兼容性，`yt-dlp` 与 FFmpeg（含 `ffprobe`）预装；`gh`、Office、OCR 和浏览器工具按需安装。
 - 镜像基线可执行文件放 `/usr/local/bin` 等镜像层；不要只放在会被持久卷覆盖的 home/profile。若在 Dockerfile 设置 `NO_COLOR`/`PAGER`，还必须在共享命令执行入口真正传入，否则模型命令不会继承。

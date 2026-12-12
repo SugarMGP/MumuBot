@@ -23,7 +23,7 @@ type Profile struct {
 	ContextWindow   int    `gorm:"column:context_window" json:"context_window"`
 	ReasoningEffort string `gorm:"column:reasoning_effort" json:"reasoning_effort"`
 	ThinkingMode    string `gorm:"column:thinking_mode" json:"thinking_mode"`
-	// ThinkingBudget 与 ThinkingLevel 只用于 Gemini；两者可同时填写，由服务商决定是否接受
+	// ThinkingBudget 与 ThinkingLevel 只用于 Gemini；同时填写时由适配器优先采用等级
 	ThinkingBudget   *int      `gorm:"column:thinking_budget" json:"thinking_budget"`
 	ThinkingLevel    string    `gorm:"column:thinking_level" json:"thinking_level"`
 	BodyOverride     string    `gorm:"column:body_override;type:jsonb" json:"body_override"`
@@ -34,6 +34,15 @@ type Profile struct {
 	Version          int64     `gorm:"column:version" json:"version"`
 	CreatedAt        time.Time `gorm:"column:created_at" json:"created_at"`
 	UpdatedAt        time.Time `gorm:"column:updated_at" json:"updated_at"`
+}
+
+// ModelConfig 让测试连接、正式运行和切换整理使用相同的模型参数
+func (row Profile) ModelConfig(apiKey string) llm.ModelConfig {
+	return llm.ModelConfig{
+		Provider: row.Provider, APIKey: apiKey, BaseURL: row.BaseURL, Model: row.ModelName,
+		ThinkingMode: row.ThinkingMode, ReasoningEffort: row.ReasoningEffort,
+		ThinkingBudget: row.ThinkingBudget, ThinkingLevel: row.ThinkingLevel, BodyOverride: row.BodyOverride,
+	}
 }
 
 func (Profile) TableName() string { return "model_profiles" }

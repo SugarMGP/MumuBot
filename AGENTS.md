@@ -163,7 +163,7 @@ cd worker && go build ./... && go vet ./...
 - 同一函数内不要重复调用 `strings.TrimSpace` 处理同一个值；如果上层已经 Trim 过，下层不应再 Trim。
 - 不要在同一表达式或相邻行中对同一值重复调用（如 `a.bot.GetSelfID()` 在同一条件中出现两次），提取为局部变量。
 - 同一函数中多次使用同一缓冲区/切片时，取一次后复用变量，不要重复加锁取数据。
-- 仓库不保留独立回归测试文件；未经用户明确要求，不新增测试。所有代码改动必须通过 `go build ./...`，涉及语法或逻辑变更时额外运行 `go vet ./...`。
+- 只保留必要的核心测试，过期、无用的测试应删除；未经用户明确要求，不新增测试。所有代码改动必须通过 `go build ./...`，涉及语法或逻辑变更时额外运行 `go vet ./...`。
 - JSON 解析和序列化优先复用项目已有的 Sonic；`json.Number`、`json.RawMessage` 等标准库边界类型可保留。
 
 ## 死代码
@@ -179,8 +179,8 @@ cd worker && go build ./... && go vet ./...
 ## 核心架构约束
 
 - QQ 聊天和同步话题压缩共用 QQ 档案；life 和 worker 分别选择自己的档案并用于运行与摘要，可添加同名模型不同推理配置的档案，但不保留 low、Embedding、后台 Memory Agent、`learning` 包或向量检索。
-- 模型档案独立选择 Responses（`/responses`）、Chat Completions（`/chat/completions`）或 Gemini，内部始终使用 `agentic.Message`。transcript 原样保存工具图片与 CallID；三种协议的模型出站副本都把工具结果媒体移到整组工具回执后的 user 消息（适配器不接受工具结果内嵌图片），不回写工作集。上下文窗口仍用于预算和压缩，程序不自动设置输出上限或固定输出预留。
-- Responses 使用 `reasoning.effort`，Chat 独立配置 `thinking.type` 与 `reasoning_effort`（DeepSeek 在携带 tools 时要求完整回传历史 `reasoning_content`，因此 Chat 始终回传），Gemini 独立配置 `thinking_budget` 与 `thinking_level`，两者都填时原样发送；Responses/Chat 强度支持省略或 none/low/medium/high/xhigh/max。三种协议均支持最高优先级 Body JSON 递归覆盖，仅禁止顶层 `stream`；数组、标量、null 整值替换，null 不删除键。API Key 使用 AES-256-GCM 加密落库，主密钥只放 `MUMU_SECRET_KEY`。
+- 模型档案独立选择 Responses（`/responses`）、Chat Completions（`/chat/completions`）或 Gemini，内部始终使用 `agentic.Message`。transcript 原样保存工具图片与 CallID；Responses 原生发送工具结果图片，Chat 与 Gemini 将图片移到整组回执后的 user 消息；其他不支持的工具媒体仍外移，不回写工作集。上下文窗口仍用于预算和压缩，程序不自动设置输出上限或固定输出预留。
+- Responses 使用 `reasoning.effort`，Chat 独立配置 `thinking.type` 与 `reasoning_effort`（DeepSeek 在携带 tools 时要求完整回传历史 `reasoning_content`，因此 Chat 始终回传），Gemini 独立配置 `thinking_budget` 与 `thinking_level`，两者都填时遵循 trpc 的等级优先规则；Responses/Chat 强度支持省略或 none/low/medium/high/xhigh/max。三种协议均支持最高优先级 Body JSON 递归覆盖，仅禁止顶层 `stream`；数组、标量、null 整值替换，null 不删除键。API Key 使用 AES-256-GCM 加密落库，主密钥只放 `MUMU_SECRET_KEY`。
 - 回复决策保持单次 ReAct 运行，不拆 Planner/Replyer，不在主 ReAct 前新增模型分类；进入 ReAct 前由发言门控放行，进入后由 `stayQuiet` 或其他工具形成唯一行动结果。
 - 发言门控分两层：v1 按消息内容算意愿分（被提及、问句、纯媒体、自身近期发言占比、距上次发言时长、待处理条数，权重是写死常量），v2 用每会话 1 小时窗口把目标频率换算成放行阈值；直接提及强制放行，私聊不设门控，最终是否发言仍由模型决定。
 - 强提及和回复机器人在群内没有 think 运行时必须进入 ReAct；每群保持单任务串行，运行期间的新触发不创建 rerun，消息保留给后续正常调度。
@@ -217,7 +217,7 @@ cd worker && go build ./... && go vet ./...
 - 消息正文进入上下文后不再变化：首次渲染写入 transcript，时间固定为 `YYYY-MM-DD HH:MM:SS`；当前时间、群信息和情感只由 `getCurrentStatus` 查询。
 - 工作便签已移除；跨轮临时状态由连续 transcript、checkpoint overview 和话题 open_loops 承担，不保留 `saveWorkingNote`、状态查询字段或后台入口。
 - 模型看到的正文就是展示正文，@、QQ 表情、语音、文件、卡片和媒体短哈希都保留；QQ 自带表情写成 `%qface:名称%`，不能退回纯文本或借用其他内部标记。
-- 每轮原样保存 reasoning、工具调用与全部工具结果，包括 `viewImage` 图片；transcript 使用同一 `agentic.Message` 编码，重启后按 payload 恢复，禁止重新渲染已入库的消息正文。模型出站副本单独移动工具媒体，不回写工作集。
+- 每轮原样保存 reasoning、工具调用与全部工具结果，包括 `viewImage` 图片；transcript 使用同一 `agentic.Message` 编码，重启后按 payload 恢复，禁止重新渲染已入库的消息正文。模型出站副本按协议处理工具媒体，不回写工作集。
 - 主上下文装配不静默截断 transcript；一轮 think 完整结束后，最后一条 assistant 的实际用量达到窗口 90% 时触发一次完整同步压缩，压缩阶段不设 token 目标或 55% 硬上限；注入阶段按摘要预算和近期原文比例控制占用。
 - 压缩器步数独立配置（默认 12 步），不设置整体模型超时；只能用当前会话的 `searchTopics`、`readTopic`、`searchHistory`、`readToolResult` 和一次 `finishCompaction`；不提供 `readHistory`。
 - 注入预算默认摘要 30%（含 overview、置顶记忆和话题）+ 最近原文 10%；摘要话题按 `active_topic_refs` 从尾部裁剪，固定部分超预算时保留并记录日志。
@@ -236,12 +236,12 @@ cd worker && go build ./... && go vet ./...
 - 停机时不清零运行时账号；提交队列排空期间仍按真实账号识别自身消息。
 - 思考装配按同一份 pending 快照记录会话内 `Order` 边界；真人消息、观察和内部信只在后续模型边界补入更晚的输入，压缩重建同步更新该边界，`getNewMessages` 重复调用不重复返回同一批。OneBot 提交顺序仍只用 `ArrivalSeq`。
 - 消息时间固定、不注入“最近在场的人”；群聊自动参考最多选当前批次发送者、提及和回复目标 3 人。
-- 长期记忆由主 Agent 通过 `searchMemory`、`readMemory`、`manageMemory` 维护；只使用 `profile/experience` 两种 memory type，更新和归档必须基于已读取版本。只有置顶记忆免于自然遗忘；所有非置顶记忆按共享指数曲线到期归档，Agent 不能检索、按 ID 读取、修改或恢复归档条目，重新认识同一事实用新 ID。
-- `knowledge_items` 使用 `subject_type + subject_target` 表示主体，`subject_target` 为字符串；主体类型只允许 group/user/self/object，self 由后端固定为 `self`；记忆类型只允许 profile/experience，来源字段不保存。
+- 长期记忆由主 Agent 通过 `searchMemory`、`readMemory`、`manageMemory` 维护；主体和类型按 `memory.MemoryTypes` 配对，更新和归档必须基于已读取版本。只有置顶记忆免于自然遗忘；所有非置顶记忆按共享指数曲线到期归档，Agent 不能检索、按 ID 读取、修改或恢复归档条目，重新认识同一事实用新 ID。
+- `knowledge_items` 使用 `subject_type + subject_target` 表示主体，`subject_target` 为字符串；主体类型只允许 group/user/self/object，self 由后端固定为 `self`；`labels` 保存多个真实叫法或场景短语，不另建兴趣标记。
 - 知识正文语义变化新增条目；同主体、同类型、同内容哈希只在 active 条目间精确去重，重复创建不复活归档条目。
 - `manageMemory` 批量变更在一个事务内全成功或全回滚，不设条数上限；主 Agent 不物理删除。后台提供诊断、版本检查下的正文与置顶编辑、归档及归档后的确认永久删除，不提供恢复接口；归档条目不能再被 Agent 检索或读取。
 - 具体情感是全局共享的自由列表：每条以 ID 为身份，有自由名称、`fact`（已知经过）、`reason`（主观意义与不确定处）、基础强度、首次/锚点/修订时间、版本与平复时间；允许同名感受并存，不按人物分区，不设固定词表、条数上限或 top3。按 `id+version` 维护，冲突整体回滚；24 小时半衰期惰性淡化，读多少次都不加速；低于 0.001 时按实际跨阈值时间写 `ended_at`、递增版本并追加修订，已平复条目不进当前列表、不能恢复旧 ID，新感受新建条目；`emotion_revisions` 保存每次有效修订的完整快照。
-- 精力与交流意愿保留辅助状态；不再保留 intimacy、成员发言量或最近活跃统计，关系由 profile/experience 记忆表达。
+- 精力与交流意愿保留辅助状态；不再保留 intimacy、成员发言量或最近活跃统计，关系由 user/relationship 记忆表达。
 - 置顶记忆按当前群聊/私聊主体和自己的 active pinned 全量注入，不按 token 裁剪；通过 `pinned_memory` 代头展示，不再维护自动参考账本。
 - 情感、精力与交流意愿不再自动注入；需要时由主 Agent 调用 `getCurrentStatus` 查询。
 - 主 Agent 可用 `updateTopic` 维护话题摘要和 active/dormant 状态；它只改话题索引，当前摘要头和 checkpoint 不变，下一次压缩后才可能进入上下文。
@@ -251,7 +251,7 @@ cd worker && go build ./... && go vet ./...
 - 话题用 active/dormant 表示工作状态，所有话题都按同一条指数遗忘曲线计时，另用 `forgotten_at` 表示已遗忘；置顶只适用于记忆。摘要不可变且按版本保存，消息来源用 `is_anchor` 标记关键消息，来源行另存 OneBot 消息 ID 与事件时间；撤回不改写、不使话题失效。
 - `context_compaction_checkpoints.active_topic_versions` 保持稳定顺序；dormant 话题不进入当前摘要块但始终可搜索。话题是否继续保留由遗忘曲线决定，未完成事项不再享受永久保护；程序不把 open_loops 机械搬进 overview 续命，压缩模型只按真实状态保留有意义的未完事项。
 - `overview` 是会话级滚动概览，不是新 Agent；压缩器必须写结论、不确定性、纠正、边界、动作结果和未完成事项，程序不静默截断摘要。
-- 空库初始化到 v20；当前 v17/v18/v19 按显式事务链升级并保留数据，已是 v20 时校验后复用，更早的 schema 明确拒绝；不保留旧迁移、旧证据、关系或学习水位表，也不回填伪造的旧 assistant/tool 轨迹。
+- 不保留旧迁移、旧证据、关系或学习水位表，也不回填伪造的旧 assistant/tool 轨迹。
 - 跨会话检索允许用于记忆、话题和历史；记忆正文不保存来源，历史/话题结果必须带群聊或好友来源；不建立 ACL、visibility 或敏感等级表，披露约束写在系统提示与工具说明中。
 - 人格内容统一走 `persona_presets`（人格 + 共同规则 + QQ 聊天 + 生活职责 + 工作职责），内置预设由代码文本在启动时同步；不再保留 `app_config` 里的人格模板和别名、兴趣字段。
 - 人格保留统一身份、性格、价值观与自然表达；共同规则统一事实、隐私、主人授权和协作边界。三个场合职责各写自己的工作，不复制共用工具手册；文本保留嘱托式语气，不改成机械命令清单。
@@ -267,10 +267,10 @@ cd worker && go build ./... && go vet ./...
 - 禁止用展示文本替代原始文本做知识主体判断；原始文本为空时，语义记忆提取跳过，但话题压缩仍可整理当时可见的展示动作与工具结果。
 - 摘要和记忆涉及机器人自己时用第一人称，涉及他人时用第三人称；人称不改变主体与来源校验。
 - 话题检索先做标题、概况、关键词的精确子串匹配；未命中时用字符二元组相似度（阈值 0.30）补召回，排序使用单一 similarity/更新时间/内部 ID；不做中文分词、向量检索或多层命中权重。
-- 长期记忆检索支持 `mode=exact|fuzzy`：exact 用 `content/label/subject_target` 精确子串，fuzzy 用 `pg_trgm` 召回并按 similarity 排序；历史原文使用 `text_content/display_content` 的精确子串召回，`pg_trgm` 只用于排序。空关键词可浏览，失败不伪造结果。
+- 长期记忆检索支持 `mode=exact|fuzzy`：exact 用 `content/labels/subject_target` 精确子串，fuzzy 用 `pg_trgm` 召回并按 similarity 排序；历史原文使用 `text_content/display_content` 的精确子串召回，`pg_trgm` 只用于排序。空关键词可浏览，失败不伪造结果。
 - Agent 历史查询使用不透明 cursor 和全局 OneBot message ID；话题历史按 `topic_assignments` 和 `topic_summary_sources` 读取，范围不能越过工具快照。历史/话题/记忆工具的时间范围统一走 `internal/schedule.ParseRange`：纯日期上界包含结束日，内部归一到次日零点；单条 transcript 全文用 `readSessionEntry`。
 - 持久化使用 PostgreSQL 18；先打开数据库、完成 schema 迁移、动态配置、人格预设和管理后台，再异步等待 OneBot 取得 `self_id` 并创建 Agent；QQ 未登录时后台仍可配置，首次配置模型且 Agent 激活前事件门保持关闭。
-- schema 由 `schema_migrations` 记录并为 v20；空库初始化，当前 v17/v18/v19 显式事务升级并保留业务数据，已是 v20 时校验后复用，更早的 schema 明确拒绝。迁移使用 advisory lock、事务和显式 SQL，不使用 AutoMigrate。
+- schema 由 `schema_migrations` 记录并为 v21；空库初始化，当前 v17 至 v20 显式事务升级并保留业务数据，已是 v21 时校验后复用，更早的 schema 明确拒绝。迁移使用 advisory lock、事务和显式 SQL，不使用 AutoMigrate。
 - 项目兼容 NapCat 与 SnowLuma；SnowLuma 的 forward 段由 SDK 回源补拉。OneBot `message_id` 只做等值去重、回复与撤回，不假设递增或稳定排序；所有内部范围使用 `message_logs.id` 或 `ArrivalSeq`。
 - 模型切换前统一检查目标协议兼容性和实际工作集容量；同窗口或扩大窗口只在确实超限时整理，主动缩窗保留提前整理线。切换容量只复用同一档案版本中仍完整对应当前请求前缀的用量。不兼容轨迹先用原模型整理，旧阶段最多 180 秒；模型调用或有效输出失败后由完整目标配置接管，目标模型连续 360 秒无生成进展则停止切换。目标模型只接收可见正文、工具调用结果、图片和未完成事项，不转交旧 reasoning 文本、reasoning 摘要或签名占位。覆盖末尾不兼容块与完整工具链，不做普通运行的 reasoning 出站过滤。通常保留待处理输入；life/worker 必须越过它们才能覆盖不兼容轨迹时，可由真实摘要请求读取并原子记为已读，未完成事项保存进摘要。QQ 协议整理允许未 visible 的已完成输出和无真人来源的概览更新，在同一事务分配 visible、保存检查点并删除覆盖轨迹。QQ 离线和未激活也走同一流程；失败不切换，已成功提交的批次或会话摘要不整体回滚。切换的受影响回合共用一次 60 秒等待期，之后只取消在途模型 HTTP 请求，流读取到结束/关闭才注销取消句柄；不取消工具上下文。切换让路不记作 life 业务失败或 worker 任务完成。被中断的 worker 保留任务，等待 life 明确续办；其他待处理输入在成功切换后按现有许可恢复调度。
 - 管理后台日志与模型统计口径保持现有约束。`message_logs`、合并转发和聊天媒体默认保留 180 天，实际最低期限由后台 `history_days` 决定；仍在 transcript 直接引用的过期原文延后删除，正常压缩解除引用后再清理。摘要、记忆、日记和收藏表情有各自的保留含义，不等同于原文清理。

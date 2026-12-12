@@ -3,10 +3,8 @@ package agent
 import (
 	"context"
 	"fmt"
-	"strings"
 	"sync"
 
-	"mumu-bot/internal/agentic"
 	"mumu-bot/internal/config"
 	"mumu-bot/internal/llm"
 	"mumu-bot/internal/mcp"
@@ -102,15 +100,12 @@ func (a *Agent) buildGeneration() (*Generation, error) {
 		return nil, err
 	}
 
-	servers, err := a.mcpStore.EnabledConfigs(a.ctx)
+	servers, err := a.mcpStore.List(a.ctx)
 	if err != nil {
 		return nil, err
 	}
 	mcpManager := mcp.NewMCPManager(a.memory.RefStore())
-	if err := mcpManager.Load(a.ctx, servers); err != nil {
-		mcpManager.Close()
-		return nil, err
-	}
+	mcpManager.Load(a.ctx, servers)
 
 	boot := config.Boot()
 	mediaManager := media.New(media.Options{
@@ -157,52 +152,18 @@ func (a *Agent) loadModel(ctx context.Context, id uint) (roleModel, error) {
 }
 
 func buildRoleModel(profile modelprofiles.Profile, apiKey string) (roleModel, error) {
-	client, err := llm.NewClient(llm.ModelConfig{Provider: profile.Provider, APIKey: apiKey, BaseURL: profile.BaseURL, Model: profile.ModelName, ReasoningEffort: profile.ReasoningEffort, ThinkingMode: profile.ThinkingMode, BodyOverride: profile.BodyOverride})
+	cfg := profile.ModelConfig(apiKey)
+	client, err := llm.NewClient(cfg)
 	if err != nil {
 		return roleModel{}, err
 	}
 	return roleModel{
 		provider: profile.Provider, model: client, modelName: profile.ModelName, contextWindow: profile.ContextWindow,
-		profileID: profile.ID, profileVersion: profile.Version, config: generationConfigFor(profile),
+		profileID: profile.ID, profileVersion: profile.Version, config: cfg.GenerationConfig(),
 	}, nil
 }
 
-// generationConfigFor 把档案里的推理强度映射到各协议的生成参数
-func generationConfigFor(profile modelprofiles.Profile) model.GenerationConfig {
-	config := model.GenerationConfig{}
-	effort := strings.TrimSpace(profile.ReasoningEffort)
-	if profile.Provider == agentic.ProviderGemini {
-		// Gemini 的预算与等级独立配置，两者都填时原样发送
-		config.ThinkingTokens = profile.ThinkingBudget
-		if level := strings.TrimSpace(profile.ThinkingLevel); level != "" {
-			upper := strings.ToUpper(level)
-			config.ThinkingLevel = &upper
-		}
-		return config
-	}
-	// Chat 的 reasoning_effort 由客户端 extra 保持原出站形态；Responses 走原生参数
-	if effort != "" && profile.Provider == agentic.ProviderResponses {
-		config.ReasoningEffort = &effort
-	}
-	return config
-}
-
-// newChatAgent 两种会话共用步数、错误处理与执行约束，工具清单各自独立
-func (a *Agent) newChatAgent(generation *Generation, chatTools []tool.Tool) (agent.Agent, error) {
-	return a.newTypedChatAgent("chat", generation.roleModel, chatTools), nil
-}
-
-// newWorkerAgent 复用共同人格与规则，只挂执行工具和工作摘要
-func (a *Agent) newWorkerAgent(generation *Generation, chatTools []tool.Tool) (agent.Agent, error) {
-	return a.newTypedChatAgent("worker", generation.workerModel, chatTools), nil
-}
-
-// newLifeAgent 使用生活档案与摘要检查点
-func (a *Agent) newLifeAgent(generation *Generation, chatTools []tool.Tool) (agent.Agent, error) {
-	return a.newTypedChatAgent("life", generation.lifeModel, chatTools), nil
-}
-
-func (a *Agent) newTypedChatAgent(name string, selected roleModel, chatTools []tool.Tool) agent.Agent {
+func (a *Agent) newRoleAgent(name string, selected roleModel, chatTools []tool.Tool) agent.Agent {
 	callbacks := a.callbacks()
 	return llmagent.New(name,
 		llmagent.WithModel(selected.model),

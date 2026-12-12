@@ -131,26 +131,6 @@ func (s *Store) Delete(ctx context.Context, id uint, version int64) error {
 	return nil
 }
 
-// EnabledConfigs 返回启用服务器的明文配置
-func (s *Store) EnabledConfigs(ctx context.Context) ([]ServerConfig, error) {
-	rows, err := s.List(ctx)
-	if err != nil {
-		return nil, err
-	}
-	result := make([]ServerConfig, 0, len(rows))
-	for _, row := range rows {
-		if !row.Enabled {
-			continue
-		}
-		cfg, err := decryptServer(row)
-		if err != nil {
-			return nil, fmt.Errorf("解密 MCP 服务器 %q 失败: %w", row.Name, err)
-		}
-		result = append(result, cfg)
-	}
-	return result, nil
-}
-
 func decryptServer(row StoredServer) (ServerConfig, error) {
 	raw, err := secrets.Decrypt(row.ConfigCipher, row.ConfigNonce, row.KeyVersion)
 	if err != nil {

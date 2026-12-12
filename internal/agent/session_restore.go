@@ -1,9 +1,8 @@
 package agent
 
 import (
+	"context"
 	"fmt"
-	"sort"
-	"strings"
 
 	"mumu-bot/internal/agentic"
 	"mumu-bot/internal/memory"
@@ -12,7 +11,7 @@ import (
 	"github.com/bytedance/sonic"
 )
 
-// restoreSessions 先恢复持久化工作集，没有工作集时才回退到最近原文
+// restoreSessions 按各会话的检查点恢复持久化工作集
 func (a *Agent) restoreSessions() error {
 	groups, err := a.memory.ListConversationTargets(a.ctx, memory.ConversationKindGroup, true)
 	if err != nil {
@@ -57,10 +56,9 @@ func (a *Agent) restoreSessions() error {
 
 // restoreTranscriptSession 读取检查点、保留尾部和工作集 pending
 func (a *Agent) restoreTranscriptSession(kind string, targetID int64, afterID uint) error {
-	session := a.sessions.get(kind, targetID)
-	session.ClearTokenBase()
-	if latest, timeErr := a.memory.LatestMessageTime(a.ctx, kind, targetID, a.BotSelfID()); timeErr == nil && !latest.IsZero() {
-		session.SetLastActivity(latest)
+	latest, err := a.memory.LatestMessageTime(a.ctx, kind, targetID, a.BotSelfID())
+	if err != nil {
+		return err
 	}
 	checkpoint, err := a.memory.GetCheckpoint(a.ctx, kind, targetID)
 	if err != nil {
@@ -78,161 +76,107 @@ func (a *Agent) restoreTranscriptSession(kind string, targetID int64, afterID ui
 	if err != nil {
 		return err
 	}
-	if len(visible) == 0 && len(pending) == 0 {
-		// 工作集只从 transcript/checkpoint 恢复；原文通过历史工具按需读取
-		return nil
-	}
-
-	visibleRows, deferred := splitRestoredEntries(visible)
-	toolCalls := map[string]bool{}
-	for _, entry := range visible {
-		if entry.EntryKind == "tool" {
-			toolCalls[toolCallKey(entry.RunID, entry.ToolCallID)] = true
+	work := &Session{kind: kind, targetID: targetID, memory: a.memory, media: newMediaIndex()}
+	tools := map[string]bool{}
+	for _, row := range visible {
+		if row.EntryKind == "tool" {
+			tools[toolCallKey(row.RunID, row.ToolCallID)] = true
 		}
 	}
-	assistantEntries := make([]memory.TranscriptEntry, 0, len(visibleRows)+len(deferred))
-	assistantEntries = append(assistantEntries, visibleRows...)
-	assistantEntries = append(assistantEntries, deferred...)
-	missing, err := a.collectMissingToolResults(session, assistantEntries, toolCalls)
-	if err != nil {
-		return err
-	}
-
-	for _, entry := range visibleRows {
-		if entry.EntryKind != "user" {
-			if err := a.restoreSeenEntry(session, &entry, missing); err != nil {
-				return err
+	// VisibleTranscript 已按可见序号和未回放的输出排序，待处理输入最后按 input_seq 恢复
+	for _, rows := range [][]memory.TranscriptEntry{visible, pending} {
+		for i := range rows {
+			if err := work.restoreEntry(a.ctx, &rows[i], tools); err != nil {
+				return fmt.Errorf("%s 工作集记录 %d: %w", sessionKey(kind, targetID), rows[i].ID, err)
 			}
-			continue
-		}
-		if entry.MessageLogID == nil {
-			continue
-		}
-		log, getErr := a.memory.GetMessageLogByInternalID(*entry.MessageLogID)
-		if getErr != nil {
-			continue
-		}
-		msg := a.conversationMessageFromLog(*log)
-		if msg == nil {
-			continue
-		}
-		var payload agentic.Message
-		if sonic.Unmarshal(entry.Payload, &payload) != nil {
-			payload = *msgToPayload(msg)
-		}
-		session.RestoreUser(msg, log.ID, log.MediaRefs, entry.ID, valueOrZero(entry.VisibleSeq), true, &payload)
-	}
-
-	unvisible := append([]memory.TranscriptEntry(nil), deferred...)
-	sort.SliceStable(unvisible, func(i, j int) bool { return unvisible[i].ID < unvisible[j].ID })
-	for _, entry := range unvisible {
-		if err := a.restoreSeenEntry(session, &entry, missing); err != nil {
-			return err
 		}
 	}
-
-	for _, entry := range pending {
-		if entry.InputSeq == nil {
-			continue
+	work.RestoreTokenBaseFromSeen()
+	session := a.sessions.get(kind, targetID)
+	session.SetLastActivity(latest)
+	session.mu.Lock()
+	defer session.mu.Unlock()
+	// 时钟可在查询期间投信；只补上快照尚未包含的来信
+	for _, u := range session.pending {
+		if u.IsAgentMessage && u.TranscriptID > afterID && !work.hasTranscriptLocked(u.TranscriptID) {
+			u.Order = work.nextOrderLocked()
+			work.pending = append(work.pending, u)
 		}
-		if entry.EntryKind == "agent_message" {
-			var payload agentic.Message
-			if sonic.Unmarshal(entry.Payload, &payload) == nil {
-				session.RestorePendingAgentMessage(&payload, entry.ID, payloadWake(&payload), payloadAllowSleep(&payload))
-			}
-			continue
-		}
-		if entry.EntryKind == "observation" {
-			var payload agentic.Message
-			if sonic.Unmarshal(entry.Payload, &payload) == nil {
-				session.RestorePendingObservation(&payload, entry.ID)
-			}
-			continue
-		}
-		if entry.MessageLogID == nil {
-			continue
-		}
-		log, getErr := a.memory.GetMessageLogByInternalID(*entry.MessageLogID)
-		if getErr != nil {
-			continue
-		}
-		msg := a.conversationMessageFromLog(*log)
-		if msg == nil {
-			continue
-		}
-		var payload agentic.Message
-		if sonic.Unmarshal(entry.Payload, &payload) != nil {
-			payload = *msgToPayload(msg)
-		}
-		session.RestoreUser(msg, log.ID, log.MediaRefs, entry.ID, 0, false, &payload)
 	}
-	session.RestoreTokenBaseFromSeen()
+	session.seen, session.pending, session.nextOrder = work.seen, work.pending, work.nextOrder
+	session.media, session.tokenBase = work.media, work.tokenBase
 	return nil
 }
 
-func splitRestoredEntries(entries []memory.TranscriptEntry) (visible, deferred []memory.TranscriptEntry) {
-	for _, entry := range entries {
-		if entry.VisibleSeq == nil {
-			deferred = append(deferred, entry)
-			continue
-		}
-		visible = append(visible, entry)
-	}
-	return visible, deferred
-}
-
-// collectMissingToolResults 为缺少回执的 assistant 工具调用补 not_executed 行
-func (a *Agent) collectMissingToolResults(session *Session, entries []memory.TranscriptEntry, toolCalls map[string]bool) (map[uint][]*memory.TranscriptEntry, error) {
-	missing := map[uint][]*memory.TranscriptEntry{}
-	for _, entry := range entries {
-		if entry.EntryKind != "assistant" {
-			continue
-		}
-		var message agentic.Message
-		if sonic.Unmarshal(entry.Payload, &message) != nil {
-			continue
-		}
-		for _, block := range message.ContentBlocks {
-			if block == nil || block.FunctionToolCall == nil {
-				continue
-			}
-			call := block.FunctionToolCall
-			key := toolCallKey(entry.RunID, call.CallID)
-			if toolCalls[key] {
-				continue
-			}
-			assistantID := entry.ID
-			toolEntry, created, err := session.AppendNotExecutedTool(a.ctx, entry.RunID, call.CallID, call.Name, toolNotExecutedText)
-			if err != nil {
-				return nil, err
-			}
-			toolCalls[key] = true
-			if created && toolEntry != nil {
-				missing[assistantID] = append(missing[assistantID], toolEntry)
-			}
-		}
-	}
-	return missing, nil
-}
-
-func (a *Agent) restoreSeenEntry(session *Session, entry *memory.TranscriptEntry, missing map[uint][]*memory.TranscriptEntry) error {
-	if entry.EntryKind == "tool" && (entry.ToolStatus == "running" || entry.ToolStatus == "planned") {
-		if err := session.RepairToolTranscript(a.ctx, entry, "unknown", toolInterruptedText); err != nil {
+// restoreEntry 只向未发布的工作集写入，正文和媒体引用均来自已保存的消息
+func (s *Session) restoreEntry(ctx context.Context, row *memory.TranscriptEntry, tools map[string]bool) error {
+	if row.EntryKind == "tool" && (row.ToolStatus == "running" || row.ToolStatus == "planned") {
+		if err := s.RepairToolTranscript(ctx, row, "unknown", toolInterruptedText); err != nil {
 			return err
 		}
 	}
-	var message agentic.Message
-	if sonic.Unmarshal(entry.Payload, &message) == nil {
-		if entry.EntryKind == "system_note" && messageKind(&message) == "maintenance_hint" && entry.VisibleSeq == nil {
-			session.RestorePendingMaintenanceHint(&message, entry.ID)
-		} else if entry.EntryKind == "observation" {
-			session.AppendSeenObservation(&message, entry.ID, valueOrZero(entry.VisibleSeq))
-		} else {
-			session.AppendSeenMessage(&message, entry.ID, valueOrZero(entry.VisibleSeq))
+	var msg agentic.Message
+	if err := sonic.Unmarshal(row.Payload, &msg); err != nil {
+		return fmt.Errorf("解码消息失败: %w", err)
+	}
+	if msg.Role != agentic.RoleUser && msg.Role != agentic.RoleAssistant && msg.Role != agentic.RoleSystem {
+		return fmt.Errorf("消息角色无效: %q", msg.Role)
+	}
+	tagTranscriptEntryID(&msg, row.ID)
+	entry := sessionEntry{msg: &msg, transcriptID: row.ID, visibleSeq: valueOrZero(row.VisibleSeq)}
+	switch row.EntryKind {
+	case "user":
+		if row.MessageLogID == nil {
+			return fmt.Errorf("缺少原文编号")
+		}
+		log, err := s.memory.WithContext(ctx).GetMessageLogByInternalID(*row.MessageLogID)
+		if err != nil {
+			return fmt.Errorf("读取原文 %d 失败: %w", *row.MessageLogID, err)
+		}
+		entry.user = s.newUserLocked(&onebot.ConversationMessage{MessageID: log.OneBotMessageID, UserID: log.UserID, Nickname: log.Nickname, Content: log.TextContent, IsMentioned: log.IsMentioned, Time: log.MessageTime}, log.ID, log.MediaRefs)
+		entry.user.AtOther, _ = msg.Extra["at_other"].(bool)
+	case "observation":
+		entry.user = &sessionUser{IsObservation: true, Order: s.nextOrderLocked()}
+	case "agent_message":
+		if row.VisibleSeq == nil {
+			entry.user = &sessionUser{IsAgentMessage: true, Wake: payloadWake(&msg), AllowSleep: payloadAllowSleep(&msg), Order: s.nextOrderLocked()}
+		}
+	case "system_note":
+		kind := messageKind(&msg)
+		if row.VisibleSeq == nil && (kind == "maintenance_hint" || kind == "life_self_check") {
+			entry.user = &sessionUser{IsMaintenanceHint: kind == "maintenance_hint", IsSelfCheck: kind == "life_self_check", Order: s.nextOrderLocked()}
 		}
 	}
-	for _, extra := range missing[entry.ID] {
-		session.appendSeenToolResult(extra.ID, extra.Payload)
+	if u := entry.user; u != nil {
+		u.Msg, u.Text, u.TranscriptID = &msg, agenticMessageText(&msg), row.ID
+		if row.VisibleSeq == nil {
+			s.pending = append(s.pending, u)
+			return nil
+		}
+	}
+	s.seen = append(s.seen, entry)
+	if row.EntryKind != "assistant" {
+		return nil
+	}
+	for _, block := range msg.ContentBlocks {
+		if block == nil || block.FunctionToolCall == nil {
+			continue
+		}
+		call := block.FunctionToolCall
+		key := toolCallKey(row.RunID, call.CallID)
+		if tools[key] {
+			continue
+		}
+		extra, created, err := s.AppendNotExecutedTool(ctx, row.RunID, call.CallID, call.Name, toolNotExecutedText)
+		if err != nil {
+			return err
+		}
+		tools[key] = true
+		if created {
+			if err := s.appendSeenToolResult(extra.ID, extra.Payload); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
 }
@@ -267,49 +211,4 @@ func payloadWake(payload *agentic.Message) bool {
 		return true
 	}
 	return value
-}
-
-func msgToPayload(msg *onebot.ConversationMessage) *agentic.Message {
-	if msg == nil {
-		return nil
-	}
-	body := strings.TrimSpace(msg.FinalContent)
-	if body == "" {
-		body = strings.TrimSpace(msg.Content)
-	}
-	return agentic.UserAgenticMessage(fmt.Sprintf("[%d] %s %s(%d): %s", msg.MessageID, msg.Time.Format("2006-01-02 15:04:05"), msg.Nickname, msg.UserID, body))
-}
-
-// conversationMessageFromLog 恢复消息时补齐引用目标的发送者，供自动参考选择
-func (a *Agent) conversationMessageFromLog(log memory.MessageLog) *onebot.ConversationMessage {
-	msg := messageLogToSessionMessage(log)
-	if msg == nil || log.ReplyToMessageID == nil {
-		return msg
-	}
-	reply, err := a.memory.WithContext(a.ctx).GetMessageLogByScope(log.ConversationKind, log.TargetID, *log.ReplyToMessageID)
-	if err == nil && reply != nil {
-		msg.Reply.SenderID = reply.UserID
-	}
-	return msg
-}
-
-// messageLogToSessionMessage 把消息库记录转成会话消息
-func messageLogToSessionMessage(log memory.MessageLog) *onebot.ConversationMessage {
-	var reply *onebot.ReplyInfo
-	if log.ReplyToMessageID != nil {
-		reply = &onebot.ReplyInfo{MessageID: *log.ReplyToMessageID}
-	}
-	return &onebot.ConversationMessage{
-		MessageID:        log.OneBotMessageID,
-		ConversationKind: log.ConversationKind,
-		TargetID:         log.TargetID,
-		UserID:           log.UserID,
-		Nickname:         log.Nickname,
-		Content:          log.TextContent,
-		FinalContent:     log.DisplayContent,
-		Files:            log.FileRefs,
-		IsMentioned:      log.IsMentioned,
-		Time:             log.MessageTime,
-		Reply:            reply,
-	}
 }

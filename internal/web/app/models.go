@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"reflect"
 	"strings"
 	"time"
 
@@ -82,12 +83,12 @@ func (a *App) prepareModelCapacity(ctx context.Context, targets map[string]agent
 	} else {
 		var mcpManager *mcp.Manager
 		if a.mcpStore != nil {
-			configs, configErr := a.mcpStore.EnabledConfigs(ctx)
+			configs, configErr := a.mcpStore.List(ctx)
 			if configErr != nil {
 				zap.L().Warn("读取 MCP 配置失败，容量检查只计内置工具", zap.Error(configErr))
 			} else if len(configs) > 0 {
 				mcpManager = mcp.NewMCPManager(a.memMgr.RefStore())
-				_ = mcpManager.Load(ctx, configs)
+				mcpManager.Load(ctx, configs)
 				defer mcpManager.Close()
 			}
 		}
@@ -324,15 +325,7 @@ func (a *App) handleModelTest(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
-	if err := llm.Test(ctx, llm.ModelConfig{
-		Provider:        row.Provider,
-		APIKey:          key,
-		BaseURL:         row.BaseURL,
-		Model:           row.ModelName,
-		ReasoningEffort: row.ReasoningEffort,
-		ThinkingMode:    row.ThinkingMode,
-		BodyOverride:    row.BodyOverride,
-	}); err != nil {
+	if err := llm.Test(ctx, row.ModelConfig(key)); err != nil {
 		respondError(w, http.StatusBadRequest, "model_test_failed", "模型连接测试失败", map[string]any{
 			"reason": err.Error(),
 		})
@@ -361,8 +354,7 @@ func (a *App) modelSwitchTarget(current, target modelprofiles.Profile, apiKey st
 	keyChanged := keyErr != nil || oldKey != apiKey
 	return agent.ModelTarget{Profile: target, APIKey: apiKey, ShrinkWindow: target.ContextWindow < current.ContextWindow,
 		ConnectionChanged: connectionChanged, KeyChanged: keyChanged,
-		ReuseUsage: current.ID == target.ID && !connectionChanged && !keyChanged &&
-			current.ThinkingMode == target.ThinkingMode && current.ReasoningEffort == target.ReasoningEffort && current.BodyOverride == target.BodyOverride}, nil
+		ReuseUsage: current.ID == target.ID && !keyChanged && reflect.DeepEqual(current.ModelConfig(""), target.ModelConfig(""))}, nil
 }
 
 func modelConnectionChanged(current, target modelprofiles.Profile) bool {

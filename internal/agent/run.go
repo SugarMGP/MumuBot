@@ -253,10 +253,7 @@ func (a *Agent) retryAfterOverflow(ctx context.Context, kind string, targetID in
 	if generation == nil {
 		return fmt.Errorf("模型运行态未初始化")
 	}
-	chatAgent, err := a.newChatAgent(generation, toolsList)
-	if err != nil {
-		return err
-	}
+	chatAgent := a.newRoleAgent("chat", generation.roleModel, toolsList)
 	messages, err := a.assembleMessages(retryCtx, session)
 	if err != nil {
 		return err

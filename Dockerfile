@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # 前端产物与架构无关，在构建机架构上完成
-FROM --platform=$BUILDPLATFORM oven/bun:1.4.4-alpine AS assets
+FROM --platform=$BUILDPLATFORM oven/bun:1.4.5-alpine AS assets
 WORKDIR /src/web
 COPY web/package.json web/bun.lock web/bunfig.toml ./
 RUN bun install --frozen-lockfile
@@ -9,7 +9,7 @@ COPY web/ ./
 RUN bun run build
 
 # go-webp 依赖 libwebp，cgo 必须按目标架构构建
-FROM --platform=$TARGETPLATFORM golang:1.26.11-alpine AS build
+FROM --platform=$TARGETPLATFORM golang:1.27.5-alpine AS build
 RUN apk add --no-cache build-base libwebp-dev libwebp-static
 WORKDIR /src
 COPY go.mod go.sum ./

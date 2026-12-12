@@ -98,20 +98,17 @@ func (s *Session) FinishToolTranscript(ctx context.Context, id uint, status, res
 	if err := s.memory.UpdateToolTranscript(ctx, id, status, payload, resultRef); err != nil {
 		return "", nil, err
 	}
-	s.appendSeenToolResult(id, payload)
-	return resultText, enhanced, nil
+	return resultText, enhanced, s.appendSeenToolResult(id, payload)
 }
 
 // appendSeenToolResult 把已写库的工具回执按原始 payload 放进工作集，保证装配和数据库一致
-func (s *Session) appendSeenToolResult(id uint, payload []byte) {
-	var resultMsg agentic.Message
-	if sonic.Unmarshal(payload, &resultMsg) != nil {
-		return
+func (s *Session) appendSeenToolResult(id uint, payload []byte) error {
+	var msg agentic.Message
+	if err := sonic.Unmarshal(payload, &msg); err != nil {
+		return fmt.Errorf("解码工具回执 %d 失败: %w", id, err)
 	}
-	tagTranscriptEntryID(&resultMsg, id)
-	s.mu.Lock()
-	s.seen = append(s.seen, sessionEntry{msg: &resultMsg, transcriptID: id})
-	s.mu.Unlock()
+	s.AppendSeenMessage(&msg, id, 0)
+	return nil
 }
 
 func textResultBlocks(text string) []*agentic.FunctionToolResultContentBlock {
@@ -446,7 +443,9 @@ func (s *Session) repairMissingToolCalls(ctx context.Context, runID string, mess
 				return false, err
 			}
 			if entry != nil {
-				s.appendSeenToolResult(entry.ID, entry.Payload)
+				if err := s.appendSeenToolResult(entry.ID, entry.Payload); err != nil {
+					return false, err
+				}
 			}
 			results[call.CallID] = true
 			repaired = true

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -43,7 +44,7 @@ type MemoryHit struct {
 	SubjectType    string    `json:"subject_type"`
 	SubjectTarget  string    `json:"subject_target"`
 	MemoryType     string    `json:"memory_type"`
-	Label          string    `json:"label"`
+	Labels         []string  `json:"labels"`
 	ContentPreview string    `json:"content_preview"`
 	Status         string    `json:"status"`
 	Version        uint64    `json:"version"`
@@ -65,10 +66,11 @@ type MemoryChange struct {
 	SubjectType     string
 	SubjectTarget   string
 	MemoryType      string
-	Label           string
+	Labels          []string
 	Content         string
 	Pinned          *bool
 	Reason          string
+	Source          string
 	ExpectedVersion uint64
 }
 
@@ -107,14 +109,6 @@ func NormalizeSubjectTarget(subjectType, target string) (string, error) {
 	}
 }
 
-func ValidateMemoryType(raw string) (string, error) {
-	raw = strings.ToLower(strings.TrimSpace(raw))
-	if raw != MemoryProfile && raw != MemoryExperience {
-		return "", fmt.Errorf("memory_type 只能是 profile 或 experience")
-	}
-	return raw, nil
-}
-
 func memoryContentHash(subjectType, subjectTarget, memoryType, content string) string {
 	raw := strings.ToLower(subjectType) + "\n" + strings.ToLower(subjectTarget) + "\n" + strings.ToLower(memoryType) + "\n" + NormalizeContent(content)
 	sum := sha256.Sum256([]byte(raw))
@@ -143,8 +137,9 @@ func NormalizeMemorySearchMode(raw string) (string, error) {
 	return raw, nil
 }
 
-func memorySearchTextExpr(alias string) string {
-	return "lower(" + alias + ".content || ' ' || " + alias + ".label || ' ' || " + alias + ".subject_target)"
+// MemorySearchTextExpr 与 PostgreSQL 检索索引保持相同表达式
+func MemorySearchTextExpr(alias string) string {
+	return "lower(" + alias + ".content || ' ' || memory_labels_text(" + alias + ".labels) || ' ' || " + alias + ".subject_target)"
 }
 
 func memoryKeywordCondition(textExpr, keyword string) (string, []any) {
@@ -194,6 +189,9 @@ func (m *Manager) SearchMemories(ctx context.Context, query MemorySearchQuery) (
 		return MemoryPage{}, err
 	}
 	filter := searchFilter(query)
+	if err := ValidateMemoryFilter(filter.SubjectType, filter.MemoryType); err != nil {
+		return MemoryPage{}, err
+	}
 	filter.Match = match
 	filter.Mode = mode
 	if filter.UpdatedFrom != nil && filter.UpdatedTo != nil && filter.UpdatedFrom.After(*filter.UpdatedTo) {
@@ -254,7 +252,7 @@ func (m *Manager) SearchMemories(ctx context.Context, query MemorySearchQuery) (
 		q = q.Where("ki.updated_at<?", *filter.UpdatedTo)
 	}
 
-	textExpr := memorySearchTextExpr("ki")
+	textExpr := MemorySearchTextExpr("ki")
 	scoreExpr := ""
 	scoreArgs := []any{}
 	if len(keywords) > 0 {
@@ -323,7 +321,7 @@ func (m *Manager) SearchMemories(ctx context.Context, query MemorySearchQuery) (
 	for _, row := range rows {
 		items = append(items, MemoryHit{
 			ID: row.ID, SubjectType: row.SubjectType, SubjectTarget: row.SubjectTarget, MemoryType: row.MemoryType,
-			Label: row.Label, ContentPreview: previewText(row.Content, 300), Status: row.Status, Version: row.Version,
+			Labels: row.Labels, ContentPreview: previewText(row.Content, 300), Status: row.Status, Version: row.Version,
 			Pinned: row.Pinned, UpdatedAt: row.UpdatedAt, Similarity: row.SearchScore,
 		})
 	}
@@ -391,10 +389,7 @@ func createMemory(tx *gorm.DB, change MemoryChange) (MemoryChangeResult, error) 
 	if err != nil {
 		return MemoryChangeResult{}, err
 	}
-	memoryType, err := ValidateMemoryType(change.MemoryType)
-	if err != nil {
-		return MemoryChangeResult{}, err
-	}
+	memoryType := strings.ToLower(strings.TrimSpace(change.MemoryType))
 	content := strings.TrimSpace(change.Content)
 	if content == "" {
 		return MemoryChangeResult{}, fmt.Errorf("记忆正文不能为空")
@@ -402,29 +397,31 @@ func createMemory(tx *gorm.DB, change MemoryChange) (MemoryChangeResult, error) 
 	if len([]rune(content)) > 8000 {
 		return MemoryChangeResult{}, fmt.Errorf("记忆正文不能超过 8000 字符")
 	}
-	hash := memoryContentHash(subjectType, subjectTarget, memoryType, content)
+	item := KnowledgeRecord{
+		SubjectType: subjectType, SubjectTarget: subjectTarget, MemoryType: memoryType,
+		Content: content, Pinned: change.Pinned != nil && *change.Pinned,
+		Status: "active", Version: 1, ContentHash: memoryContentHash(subjectType, subjectTarget, memoryType, content),
+	}
+	if err := item.classify(change.Labels); err != nil {
+		return MemoryChangeResult{}, err
+	}
 	now := time.Now()
-	if _, err := settleExpiredMemoryHashTx(tx, subjectType, subjectTarget, memoryType, hash, now); err != nil {
+	if _, err := settleExpiredMemoryHashTx(tx, subjectType, subjectTarget, memoryType, item.ContentHash, now); err != nil {
 		return MemoryChangeResult{}, err
 	}
 	var existing KnowledgeRecord
 	err = tx.Where("subject_type=? AND subject_target=? AND memory_type=? AND content_hash=? AND status='active' AND (pinned OR forget_at IS NULL OR forget_at>?)",
-		subjectType, subjectTarget, memoryType, hash, now).Order("id").Take(&existing).Error
+		subjectType, subjectTarget, memoryType, item.ContentHash, now).Order("id").Take(&existing).Error
 	if err == nil {
+		if len(item.Labels) > 0 && !slices.Equal(existing.Labels, item.Labels) {
+			return MemoryChangeResult{}, fmt.Errorf("记忆 %d 已存在，请先 readMemory 再用 update 修改标签", existing.ID)
+		}
 		return MemoryChangeResult{ItemID: existing.ID, Action: "create", Version: existing.Version, Status: existing.Status}, nil
 	}
 	if err != gorm.ErrRecordNotFound {
 		return MemoryChangeResult{}, err
 	}
-	pinned := change.Pinned != nil && *change.Pinned
-	policy := CurrentRetentionPolicy()
-	stability, anchor, forgetAt := policy.MemoryState(pinned, now)
-	item := KnowledgeRecord{
-		SubjectType: subjectType, SubjectTarget: subjectTarget, MemoryType: memoryType,
-		Label: strings.TrimSpace(change.Label), Content: content, Pinned: pinned,
-		Status: "active", Version: 1, ContentHash: hash,
-		StabilityDays: stability, RecallAnchorAt: anchor, ForgetAt: forgetAt,
-	}
+	item.StabilityDays, item.RecallAnchorAt, item.ForgetAt = CurrentRetentionPolicy().MemoryState(item.Pinned, now)
 	if err := tx.Create(&item).Error; err != nil {
 		return MemoryChangeResult{}, err
 	}
@@ -455,18 +452,13 @@ func mutateMemory(tx *gorm.DB, change MemoryChange) (MemoryChangeResult, error) 
 	if change.Action == "archive" && item.Status == "archived" {
 		return MemoryChangeResult{ItemID: item.ID, Action: "archive", Version: item.Version, Status: item.Status}, nil
 	}
-	if item.Status != "active" {
+	if item.Status != "active" || (!item.Pinned && item.ForgetAt != nil && !time.Now().Before(*item.ForgetAt)) {
 		return MemoryChangeResult{}, ErrMemoryNotEditable
 	}
-	if change.Action == "update" {
-		if change.ExpectedVersion == 0 {
-			return MemoryChangeResult{}, fmt.Errorf("修改记忆前必须读取并提交当前版本")
-		}
-		if !item.Pinned && item.ForgetAt != nil && !time.Now().Before(*item.ForgetAt) {
-			return MemoryChangeResult{}, ErrMemoryNotEditable
-		}
+	if change.ExpectedVersion == 0 {
+		return MemoryChangeResult{}, fmt.Errorf("修改或归档记忆 %d 前必须先用 readMemory 读取原文", item.ID)
 	}
-	if change.ExpectedVersion != 0 && item.Version != change.ExpectedVersion {
+	if item.Version != change.ExpectedVersion {
 		return MemoryChangeResult{}, ErrMemoryVersion
 	}
 	before := item
@@ -491,17 +483,13 @@ func mutateMemory(tx *gorm.DB, change MemoryChange) (MemoryChangeResult, error) 
 			}
 		}
 		if change.MemoryType != "" {
-			var err error
-			item.MemoryType, err = ValidateMemoryType(change.MemoryType)
-			if err != nil {
-				return MemoryChangeResult{}, err
-			}
+			item.MemoryType = strings.ToLower(strings.TrimSpace(change.MemoryType))
 		}
 		if content := strings.TrimSpace(change.Content); content != "" {
 			item.Content = content
 		}
-		if label := strings.TrimSpace(change.Label); label != "" {
-			item.Label = label
+		if err := item.classify(change.Labels); err != nil {
+			return MemoryChangeResult{}, err
 		}
 		beforePinned := item.Pinned
 		item.Pinned = pinnedAfterUpdate(item.Pinned, change.Pinned)
@@ -543,14 +531,20 @@ func mutateMemory(tx *gorm.DB, change MemoryChange) (MemoryChangeResult, error) 
 	if err := tx.Save(&item).Error; err != nil {
 		return MemoryChangeResult{}, err
 	}
-	reason := change.Reason
-	if item.SubjectType != before.SubjectType || item.SubjectTarget != before.SubjectTarget || item.MemoryType != before.MemoryType {
-		reason = fmt.Sprintf("归属与类型：%s:%s / %s → %s:%s / %s\n%s", before.SubjectType, before.SubjectTarget, before.MemoryType, item.SubjectType, item.SubjectTarget, item.MemoryType, reason)
+	changes := RevisionChanges{Source: change.Source}
+	if !slices.Equal(before.Labels, item.Labels) {
+		changes.Labels = &[2][]string{before.Labels, item.Labels}
+	}
+	if item.MemoryType != before.MemoryType {
+		changes.MemoryType = &[2]string{before.MemoryType, item.MemoryType}
+	}
+	if item.SubjectType != before.SubjectType || item.SubjectTarget != before.SubjectTarget {
+		changes.Subject = &[2]RevisionSubject{{before.SubjectType, before.SubjectTarget}, {item.SubjectType, item.SubjectTarget}}
 	}
 	if err := tx.Create(&KnowledgeRevision{
 		ItemID: item.ID, Version: item.Version, BeforeContent: before.Content, AfterContent: item.Content,
 		BeforeStatus: before.Status, AfterStatus: item.Status, BeforePinned: before.Pinned,
-		AfterPinned: item.Pinned, Reason: reason,
+		AfterPinned: item.Pinned, Reason: change.Reason, Changes: &changes,
 	}).Error; err != nil {
 		return MemoryChangeResult{}, err
 	}

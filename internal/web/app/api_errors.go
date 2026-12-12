@@ -43,6 +43,8 @@ func (a *App) failFromError(w http.ResponseWriter, r *http.Request, err error) {
 		respondError(w, http.StatusConflict, "memory_delete_active", "", nil)
 	case errors.Is(err, memory.ErrPersonaPresetDuplicateName):
 		respondError(w, http.StatusBadRequest, "preset_duplicate", "已经有同名预设了。", nil)
+	case errors.Is(err, memory.ErrMemoryClassification):
+		respondError(w, http.StatusBadRequest, "memory_classification", "", nil)
 	case errors.Is(err, memory.ErrPersonaPresetInvalid), errors.Is(err, mcp.ErrInvalidConfig):
 		respondError(w, http.StatusBadRequest, "validation_failed", messageValidation, nil)
 	case errors.Is(err, memory.ErrScheduleTextInvalid):

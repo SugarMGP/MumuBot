@@ -171,7 +171,7 @@ export default function MembersPage() {
                   </section>
                   <section className="grid grid-cols-1 gap-3 text-sm">
                     <Link
-                      to={`/admin/memories?user_id=${member.user_id}`}
+                      to={`/admin/memories?subject_type=user&subject_target=${member.user_id}`}
                       className="admin-member-stat text-primary"
                     >
                       <span>{t("members.knowledge")}</span>

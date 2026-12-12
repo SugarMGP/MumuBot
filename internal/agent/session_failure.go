@@ -31,8 +31,8 @@ func (s *Session) FailedBatchAllowsRetry(pending []*sessionUser) bool {
 	return through > s.failedBatchThrough
 }
 
-// RecordRequestBoundary 记录真正进入模型请求的最后一个可行动输入
-func (s *Session) RecordRequestBoundary(messages []*agentic.Message) {
+// RecordRequestBoundary 记录真正进入请求的最后一个可行动输入，返回同一快照里的待处理输入
+func (s *Session) RecordRequestBoundary(messages []*agentic.Message) []*sessionUser {
 	included := make(map[*agentic.Message]bool, len(messages))
 	for _, message := range messages {
 		included[message] = true
@@ -49,6 +49,7 @@ func (s *Session) RecordRequestBoundary(messages []*agentic.Message) {
 	if order > s.requestActionableThrough {
 		s.requestActionableThrough = order
 	}
+	return pending
 }
 
 // MarkFailedAfterRun 请求已发出时使用实际请求边界；请求前失败才退回入口快照

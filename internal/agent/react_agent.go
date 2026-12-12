@@ -290,14 +290,17 @@ func (a *Agent) Activate() error {
 	if err != nil {
 		return err
 	}
+	return a.activateGeneration(generation)
+}
+
+func (a *Agent) activateGeneration(generation *Generation) error {
+	// 工作集完整恢复之前，调度循环不能拿到新模型
 	a.sessions.resetCalibration()
-	a.setGeneration(generation)
 	if err := a.restoreSessions(); err != nil {
-		a.setGeneration(nil)
-		generation.wg.Wait()
 		generation.close()
 		return fmt.Errorf("恢复聊天上下文失败: %w", err)
 	}
+	a.setGeneration(generation)
 	if err := a.bootstrapLife(a.ctx); err != nil {
 		zap.L().Warn("生活主线启动失败，等待新的输入或恢复操作", zap.Error(err))
 	}
@@ -314,23 +317,14 @@ func (a *Agent) Reload() error {
 		return err
 	}
 	old := a.currentGeneration()
-	first := old == nil
+	if old == nil {
+		return a.activateGeneration(generation)
+	}
 	a.setGeneration(generation)
-	if old != nil && (old.profileID != generation.profileID || old.profileVersion != generation.profileVersion || old.lifeModel.profileID != generation.lifeModel.profileID || old.lifeModel.profileVersion != generation.lifeModel.profileVersion || old.workerModel.profileID != generation.workerModel.profileID || old.workerModel.profileVersion != generation.workerModel.profileVersion) {
+	if old.profileID != generation.profileID || old.profileVersion != generation.profileVersion || old.lifeModel.profileID != generation.lifeModel.profileID || old.lifeModel.profileVersion != generation.lifeModel.profileVersion || old.workerModel.profileID != generation.workerModel.profileID || old.workerModel.profileVersion != generation.workerModel.profileVersion {
 		a.sessions.resetCalibration()
 	}
-	if first {
-		if err := a.restoreSessions(); err != nil {
-			a.setGeneration(nil)
-			generation.wg.Wait()
-			generation.close()
-			return fmt.Errorf("恢复聊天上下文失败: %w", err)
-		}
-		if err := a.bootstrapLife(a.ctx); err != nil {
-			zap.L().Warn("生活主线启动失败，等待新的输入或恢复操作", zap.Error(err))
-		}
-		a.bot.ReleaseEventGate()
-	}
+
 	return nil
 }
 

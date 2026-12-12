@@ -14,6 +14,7 @@ import type {
   LogSnapshot,
   MemoryDetail,
   MemoryItem,
+  MemoryList,
   Member,
   ModelProfile,
   ModelProvider,
@@ -103,10 +104,11 @@ export interface MemoryQuery extends ListQuery {
   subject_target?: string;
   memory_type?: string;
   status?: string;
-  user_id?: number;
 }
 
 export interface MemoryUpdate {
+  labels?: string[];
+  memory_type?: string;
   version: number;
   content?: string;
   pinned?: boolean;
@@ -115,7 +117,7 @@ export interface MemoryUpdate {
 
 export const memoryApi = {
   list: (query: MemoryQuery) =>
-    apiGet<ListPayload<MemoryItem>>(`/api/v1/memories${buildQuery(query)}`),
+    apiGet<MemoryList>(`/api/v1/memories${buildQuery(query)}`),
   get: (id: number) => apiGet<MemoryDetail>(`/api/v1/memories/${id}`),
   update: (id: number, update: MemoryUpdate) =>
     apiMutate<MemoryItem>("PATCH", `/api/v1/memories/${id}`, update),

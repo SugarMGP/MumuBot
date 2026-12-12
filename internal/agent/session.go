@@ -142,6 +142,9 @@ func (s *Session) AppendUser(msg *onebot.ConversationMessage, mediaRefs []media.
 	defer s.mu.Unlock()
 	notes := s.notes
 	user := s.newUserLocked(msg, 0, mediaRefs)
+	user.Text = s.renderUserText(msg, user.Ref)
+	user.Msg = agentic.UserAgenticMessage(user.Text)
+	user.Msg.Extra = map[string]any{"at_other": user.AtOther}
 	created, err := persist(user)
 	if err != nil || !created {
 		s.notes = notes
@@ -189,55 +192,6 @@ func (s *Session) AppendAgentMessage(message *agentic.Message, transcriptID uint
 	return user
 }
 
-// RestoreUser 用 transcript 中保存的原始消息体恢复用户条目
-func (s *Session) RestoreUser(msg *onebot.ConversationMessage, logID uint, mediaRefs []media.Ref, transcriptID uint, visibleSeq uint64, visible bool, payload *agentic.Message) *sessionUser {
-	if msg == nil {
-		return nil
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	user := s.newUserLocked(msg, logID, mediaRefs)
-	user.TranscriptID = transcriptID
-	if payload != nil {
-		user.Msg = payload
-		if payload.Extra != nil {
-			user.AtOther, _ = payload.Extra["at_other"].(bool)
-		}
-		if text := agenticMessageText(payload); text != "" {
-			user.Text = text
-		}
-	}
-	tagTranscriptEntryID(user.Msg, transcriptID)
-	if visible {
-		s.seen = append(s.seen, sessionEntry{user: user, msg: user.Msg, transcriptID: transcriptID, visibleSeq: visibleSeq})
-	} else {
-		s.pending = append(s.pending, user)
-	}
-	return user
-}
-
-func (s *Session) RestorePendingObservation(payload *agentic.Message, transcriptID uint) {
-	if payload == nil {
-		return
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.pending = append(s.pending, &sessionUser{Msg: payload, TranscriptID: transcriptID, IsObservation: true, Order: s.nextOrderLocked()})
-}
-
-func (s *Session) RestorePendingAgentMessage(payload *agentic.Message, transcriptID uint, wake, allowSleep bool) {
-	if payload == nil {
-		return
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	// 生活时钟可能在恢复前已经投递并写入内存，同一 transcript 行不重复入队
-	if s.hasTranscriptLocked(transcriptID) {
-		return
-	}
-	s.pending = append(s.pending, &sessionUser{Msg: payload, Text: agenticMessageText(payload), IsAgentMessage: true, Wake: wake, AllowSleep: allowSleep, TranscriptID: transcriptID, Order: s.nextOrderLocked()})
-}
-
 // HasSleepWakePending 判断是否有明确允许在睡眠中启动生活回合的待处理输入
 func (s *Session) HasSleepWakePending() bool {
 	s.mu.Lock()
@@ -269,16 +223,13 @@ func (s *Session) newUserLocked(msg *onebot.ConversationMessage, logID uint, med
 		Nickname: msg.Nickname, ArrivalSeq: msg.ArrivalSeq,
 		MessageID: msg.MessageID, IsObservation: msg.MessageID == 0, Wake: true, Order: s.nextOrderLocked(),
 	}
-	user.Text = s.renderUserText(msg, ref, mediaRefs)
-	user.Msg = agentic.UserAgenticMessage(user.Text)
-	user.Msg.Extra = map[string]any{"at_other": user.AtOther}
 	for _, item := range mediaRefs {
 		s.media.register(item)
 	}
 	return user
 }
 
-func (s *Session) renderUserText(msg *onebot.ConversationMessage, ref string, _ []media.Ref) string {
+func (s *Session) renderUserText(msg *onebot.ConversationMessage, ref string) string {
 	displayName := resolveMessageDisplayName(msg.GroupCard, msg.Nickname)
 	if displayName == "" {
 		displayName = fmt.Sprintf("%d", msg.UserID)

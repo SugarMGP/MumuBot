@@ -63,13 +63,7 @@ func (a *Agent) thinkWorker(workerID int64) {
 			cancel()
 			return
 		}
-		workerAgent, agentErr := a.newWorkerAgent(generation, generation.workerTools)
-		if agentErr != nil {
-			a.failWorker(context.WithoutCancel(ctx), id, epoch, session, agentErr)
-			a.finishWorkerRun(id, epoch)
-			cancel()
-			return
-		}
+		workerAgent := a.newRoleAgent("worker", generation.workerModel, generation.workerTools)
 		messages, err := a.assembleWorkerMessages(ctx, session)
 		if err != nil {
 			if a.workerRunCurrent(id, epoch) {

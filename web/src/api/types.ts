@@ -95,7 +95,7 @@ export interface MemoryItem {
   subject_type: string;
   subject_target: string;
   memory_type: string;
-  label: string;
+  labels: string[];
   content: string;
   pinned: boolean;
   status: string;
@@ -107,6 +107,12 @@ export interface MemoryItem {
 }
 
 export interface MemoryRevision {
+  changes?: {
+    source?: "admin" | "retention";
+    subject?: [{ type: string; target: string }, { type: string; target: string }];
+    memory_type?: [string, string];
+    labels?: [string[], string[]];
+  };
   id: number;
   item_id: number;
   version: number;
@@ -118,7 +124,12 @@ export interface MemoryRevision {
   created_at: string;
 }
 
+export interface MemoryList extends ListPayload<MemoryItem> {
+  types_by_subject: Record<string, string[]>;
+}
+
 export interface MemoryDetail {
+  types: string[];
   item: MemoryItem;
   revisions: MemoryRevision[];
 }

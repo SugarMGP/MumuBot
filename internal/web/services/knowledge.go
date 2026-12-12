@@ -2,18 +2,12 @@ package services
 
 import (
 	"context"
-	"fmt"
 	"strings"
 
 	"mumu-bot/internal/memory"
 
 	"gorm.io/gorm"
 )
-
-type KnowledgeFilter struct {
-	MemoryFilter
-	UserID int64
-}
 
 type KnowledgeConversation struct {
 	Kind     string
@@ -31,14 +25,14 @@ func (s *AdminService) KnowledgeConversations(ctx context.Context) ([]KnowledgeC
 	return rows, err
 }
 
-func (s *AdminService) ListKnowledge(f KnowledgeFilter) (Page[memory.KnowledgeRecord], error) {
+func (s *AdminService) ListKnowledge(f MemoryFilter) (Page[memory.KnowledgeRecord], error) {
 	var items []memory.KnowledgeRecord
 	q := s.filterKnowledge(s.db.Table("knowledge_items ki"), f)
 	q = order(q, f.Sort, f.Order, map[string]string{"updated": "ki.updated_at", "created": "ki.created_at", "default": "ki.updated_at"})
 	return paginate(q, f.Page, f.PageSize, &items)
 }
 
-func (s *AdminService) filterKnowledge(q *gorm.DB, f KnowledgeFilter) *gorm.DB {
+func (s *AdminService) filterKnowledge(q *gorm.DB, f MemoryFilter) *gorm.DB {
 	if f.SubjectType != "" {
 		q = q.Where("ki.subject_type=?", f.SubjectType)
 	}
@@ -48,15 +42,12 @@ func (s *AdminService) filterKnowledge(q *gorm.DB, f KnowledgeFilter) *gorm.DB {
 	if f.MemoryType != "" {
 		q = q.Where("ki.memory_type=?", f.MemoryType)
 	}
-	if f.UserID > 0 {
-		q = q.Where("ki.subject_type='user' AND ki.subject_target=?", fmt.Sprint(f.UserID))
-	}
 	if f.Status != "" && f.Status != "all" {
 		q = q.Where("ki.status=?", f.Status)
 	}
 	if k := strings.TrimSpace(f.Keyword); k != "" {
 		p := memory.LiteralContainsPattern(k)
-		q = q.Where("ki.label ILIKE ? OR ki.content ILIKE ?", p, p)
+		q = q.Where(memory.MemorySearchTextExpr("ki")+" LIKE ?", strings.ToLower(p))
 	}
 	return q
 }
@@ -86,17 +77,18 @@ func (s *AdminService) KnowledgeDetail(ctx context.Context, id uint) (KnowledgeD
 }
 
 type KnowledgeUpdate struct {
-	Version uint64  `json:"version"`
-	Content *string `json:"content,omitempty"`
-	Pinned  *bool   `json:"pinned,omitempty"`
-	Status  string  `json:"status,omitempty"`
+	Version    uint64   `json:"version"`
+	MemoryType string   `json:"memory_type,omitempty"`
+	Labels     []string `json:"labels,omitempty"`
+	Content    *string  `json:"content,omitempty"`
+	Pinned     *bool    `json:"pinned,omitempty"`
+	Status     string   `json:"status,omitempty"`
 }
 
 func (s *AdminService) UpdateKnowledge(ctx context.Context, id uint, update KnowledgeUpdate) error {
-	change := memory.MemoryChange{Action: "update", ItemID: id, ExpectedVersion: update.Version, Pinned: update.Pinned, Reason: "后台修订"}
+	change := memory.MemoryChange{Action: "update", ItemID: id, ExpectedVersion: update.Version, MemoryType: update.MemoryType, Labels: update.Labels, Pinned: update.Pinned, Source: "admin"}
 	if update.Status == "archived" {
 		change.Action = "archive"
-		change.Reason = "后台归档"
 	}
 	if update.Content != nil {
 		change.Content = *update.Content

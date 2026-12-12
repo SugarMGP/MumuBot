@@ -116,7 +116,7 @@ func (m *Manager) DeliverLifeRetry(ctx context.Context, now time.Time, text stri
 }
 
 // PlanLife 在同一次事务里更新当前活动并替换 life_next 槽位
-func (m *Manager) PlanLife(ctx context.Context, activity string, at time.Time, note string) (*Schedule, error) {
+func (m *Manager) PlanLife(ctx context.Context, activity string, at time.Time, note string, freeTime bool) (*Schedule, error) {
 	activity = strings.TrimSpace(activity)
 	if activity == "" {
 		return nil, fmt.Errorf("活动描述不能为空")
@@ -133,7 +133,7 @@ func (m *Manager) PlanLife(ctx context.Context, activity string, at time.Time, n
 		}).Error; err != nil {
 			return err
 		}
-		created, err := upsertLifeNext(tx, at, text)
+		created, err := upsertLifeNext(tx, at, text, freeTime)
 		if err != nil {
 			return err
 		}
@@ -168,7 +168,7 @@ func (m *Manager) SleepLife(ctx context.Context, until time.Time, note string) e
 		if err := tx.Model(&LifeState{}).Where("id=?", LifeTargetID).Updates(updates).Error; err != nil {
 			return err
 		}
-		_, err := upsertLifeNext(tx, until, text)
+		_, err := upsertLifeNext(tx, until, text, false)
 		return err
 	})
 }
@@ -186,7 +186,7 @@ func (m *Manager) WakeLife(ctx context.Context, at time.Time) error {
 		}
 		return tx.Model(&Schedule{}).
 			Where("target_kind=? AND target_id=? AND schedule_key=? AND enabled=true", ConversationKindLife, LifeTargetID, LifeNextKey).
-			Updates(map[string]any{"enabled": false, "updated_at": time.Now()}).Error
+			Updates(map[string]any{"enabled": false, "free_time": false, "updated_at": time.Now()}).Error
 	})
 }
 
@@ -231,11 +231,11 @@ func wakeLifeFromSchedule(tx *gorm.DB, at time.Time) (bool, error) {
 	return result.RowsAffected > 0, nil
 }
 
-// LifeHasFutureSchedule 判断 life 是否还有任何启用的日程
-func (m *Manager) LifeHasFutureSchedule(ctx context.Context) (bool, error) {
+// LifeHasNext 检查生活主线自己的下一次安排，独立约定不能代替作息
+func (m *Manager) LifeHasNext(ctx context.Context) (bool, error) {
 	var count int64
 	err := m.db.WithContext(ctx).Model(&Schedule{}).
-		Where("target_kind=? AND target_id=? AND enabled=true", ConversationKindLife, LifeTargetID).
+		Where("target_kind=? AND target_id=? AND schedule_key=? AND enabled=true", ConversationKindLife, LifeTargetID, LifeNextKey).
 		Count(&count).Error
 	return count > 0, err
 }
@@ -249,7 +249,7 @@ func (m *Manager) CountTranscript(ctx context.Context, kind string, targetID int
 }
 
 // upsertLifeNext 更新固定 life_next 槽位；同一事务内复用，不做跨槽位合并
-func upsertLifeNext(tx *gorm.DB, at time.Time, text string) (*Schedule, error) {
+func upsertLifeNext(tx *gorm.DB, at time.Time, text string, freeTime bool) (*Schedule, error) {
 	text = strings.TrimSpace(text)
 	if err := validateScheduleText(text); err != nil {
 		return nil, err
@@ -263,7 +263,7 @@ func upsertLifeNext(tx *gorm.DB, at time.Time, text string) (*Schedule, error) {
 	case err == gorm.ErrRecordNotFound:
 		row = Schedule{
 			TargetKind: ConversationKindLife, TargetID: LifeTargetID, ScheduleKey: LifeNextKey,
-			RunAt: &at, NextRunAt: at, Text: text, Enabled: true,
+			RunAt: &at, NextRunAt: at, Text: text, Enabled: true, FreeTime: freeTime,
 		}
 		if err := tx.Create(&row).Error; err != nil {
 			return nil, err
@@ -272,12 +272,12 @@ func upsertLifeNext(tx *gorm.DB, at time.Time, text string) (*Schedule, error) {
 		return nil, err
 	default:
 		if err := tx.Model(&Schedule{}).Where("id=?", row.ID).Updates(map[string]any{
-			"run_at": at, "cron_expr": "", "next_run_at": at, "text": text, "enabled": true, "updated_at": now,
+			"run_at": at, "cron_expr": "", "next_run_at": at, "text": text, "free_time": freeTime, "enabled": true, "updated_at": now,
 		}).Error; err != nil {
 			return nil, err
 		}
 		row.RunAt, row.CronExpr, row.NextRunAt, row.Text, row.Enabled = &at, "", at, text, true
-		row.UpdatedAt = now
+		row.FreeTime, row.UpdatedAt = freeTime, now
 	}
 	return &row, nil
 }

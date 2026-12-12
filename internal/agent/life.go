@@ -20,7 +20,7 @@ import (
 var errLifeSleepComplete = errors.New("life 已安排睡眠，正常收尾")
 
 // lifeFirstBootText 是第一次进入生活空间时的开放处境，不附固定日程
-const lifeFirstBootText = "这是你自己的时间。先用 getCurrentStatus 和 listSessions 看看现在几点、自己是什么状态、各窗口最近有什么动静，挑一件想做的事（比如派空闲 worker 去冲浪找点新鲜事、去空间逛逛、或者找最近活跃的会话聊聊近况），并用 planNext 设好下一次回来的时间。"
+const lifeFirstBootText = "这是你自己的时间。用 getCurrentStatus 看看现在几点、自己状态怎么样。你可以从喜欢的事开始，也可以先歇一会儿。记得用 planNext 留好下一次回来的时间，要睡了就用 sleepUntil。"
 
 // scheduleLifeThink 请求一次 life 回合；life 单并发，不占 worker 名额
 func (a *Agent) scheduleLifeThink() {
@@ -93,12 +93,7 @@ func (a *Agent) thinkLife(targetID int64) {
 			failure = fmt.Errorf("本轮步数用完")
 			return
 		}
-		lifeAgent, agentErr := a.newLifeAgent(generation, generation.lifeTools)
-		if agentErr != nil {
-			zap.L().Warn("构建 life 运行态失败", zap.Error(agentErr))
-			failure = agentErr
-			return
-		}
+		lifeAgent := a.newRoleAgent("life", generation.lifeModel, generation.lifeTools)
 		messages, assembleErr := a.assembleLifeMessages(ctx, session)
 		if assembleErr != nil {
 			zap.L().Warn("装配 life 上下文失败", zap.Error(assembleErr))
@@ -177,7 +172,7 @@ func (a *Agent) injectLifeMaintenanceHint(ctx context.Context, session *Session)
 // finishLifeTurn 在一轮正常结束后核对是否留下了下一次安排，没有就如实记下
 func (a *Agent) finishLifeTurn(ctx context.Context, session *Session, tc *tools.ToolContext, selfChecked *bool) error {
 	checkCtx := context.WithoutCancel(ctx)
-	hasNext, err := a.memory.LifeHasFutureSchedule(checkCtx)
+	hasNext, err := a.memory.LifeHasNext(checkCtx)
 	switch {
 	case err != nil:
 		return fmt.Errorf("核对 life 下一次安排失败: %w", err)
@@ -188,13 +183,13 @@ func (a *Agent) finishLifeTurn(ctx context.Context, session *Session, tc *tools.
 		}
 		if selfChecked != nil && !*selfChecked {
 			*selfChecked = true
-			nudge := "你这一轮成功结束了，但还没有留下任何启用的未来安排（planNext、manageSchedule 或 sleepUntil）。除非你确实需要彻底暂停生活空间，否则请现在用 planNext 安排接下来想做的事和下一次回来的时间（到了主睡眠时间则用 sleepUntil），让自己的日子自然延续下去。"
+			nudge := "你还没定下次什么时候回来。独立约定会另行提醒。想继续过自己的日子，就用 planNext 留个时间；要睡了就用 sleepUntil。你也可以有意暂停。"
 			if appendErr := session.AppendLifeSelfCheck(checkCtx, a.memory, nudge); appendErr != nil {
 				return fmt.Errorf("写入 life 无安排自检失败: %w", appendErr)
 			}
 			break
 		}
-		zap.L().Info("life 已经过自检，仍没有未来安排；尊重这个选择")
+		zap.L().Info("life 自检后仍未安排下一次查看，尊重这个选择")
 	}
 	if tc != nil && session != nil {
 		session.CompleteTurn(tc.MemoryMaintained, false)

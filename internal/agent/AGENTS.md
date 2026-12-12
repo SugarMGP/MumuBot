@@ -38,8 +38,9 @@
 - life/worker 的摘要提交在同一事务内完成 visible 序号、检查点边界（life 还含代头替换）；life 摘要保存在 `life_state.context_summary`，代头在摘要提交后重新装配进当前请求。摘要正文不是 file/ref 生命周期根。
 - `sleepUntil` 只有在睡眠状态、起床安排和工具回执都成功后才允许收尾当前回合；成功回执后的终结不能依赖下一次模型节点或额外步数，失败继续让模型在剩余步数内修正。
 - `readSessionHistory` 的 entries 返回已持久化的 assistant/tool 轨迹，user/observation/agent_message 仍只算实际进入成功请求的输入；单条全文用 `readSessionEntry`。`file_refs` 随消息日志保存，历史返回附件元信息，不把临时 URL 当长期资源。
+- 用语参考只给 QQ 本轮读取过的新真人消息，工具回合依附原消息，不改写 transcript 或推进任何额外水位。
 - `agent_message` 是独立的会话间内部消息条目，不是真人 user 行；它与真人输入共用会话本地 `Order` 的装配/补入边界，不占用 OneBot `ArrivalSeq`。边界来自实际装配的 pending 快照，压缩重建时同步推进，不靠 ID 集合过滤重复输入。`wake=false` 只保存，不触发新回合，也不作为群门控的强交互。
-- 重启恢复必须按 transcript payload 原样恢复 user/assistant/tool/internal 消息，禁止重新渲染已固定正文；Chat 工具图片兼容转换只发生在模型出站副本，不回写 transcript。
+- 重启恢复必须按 transcript payload 原样恢复 user/assistant/tool/internal 消息，禁止重新渲染已固定正文；Chat、Gemini 的工具图片外移只发生在模型出站副本，Responses 保留原生图文回执，不回写 transcript。
 - 遗留 running/planned 工具改成 `unknown`，assistant 工具调用没有对应回执时补 `not_executed`，都不自动重放。
 - `run_id + call_id` 是工具回执幂等键；不同 CallID 的重复搜索、读取和多次发言不拦截。
 - 普通文本工具结果超过 2000 字符时只把前 2000 字符、原文总长度、截断说明和 `result_ref` 交给模型，完整内容写内容寻址文件；压缩器使用同一外置规则但没有 transcript 行。`readToolResult`、`readSessionEntry`、`readDiary`、`readFile` 保留显式读取窗口；`viewImage` 图片本体保留。只有现存 transcript 的引用闭包（`result_ref`、payload 文本内的 `file_ref`/`image_ref` 和 `r` 嵌套内容）是长期引用根，最后一个引用删除后释放；未挂接孤儿至少保留 24 小时再按启动/每日补扫。
@@ -64,7 +65,7 @@
 - 发言、戳一戳、贴表情、撤回等外部侧效应仍由工具自身和 OneBot API 保证真实成功，不伪造完成状态。
 - 撤回只打标记，不改写 transcript 前缀；后续消息附撤回说明。
 - 自己发送的消息写入 `message_logs` 但不额外生成 transcript user 行，因为动作已由 assistant/tool 轨迹表达。
-- 群聊/私聊持有 ref-only 文件工具，不能读写个人 home；life/worker 保留 home 路径工具并通过 `createFileRef`/`saveFile` 交接。life 成功结束仍无未来安排时，同一 think 只追加一次自检；之后明确不安排就尊重，不再记录反复催促。
+- 群聊/私聊持有 ref-only 文件工具，不能读写个人 home；life/worker 保留 home 路径工具并通过 `createFileRef`/`saveFile` 交接。life 成功结束仍无启用的 `life_next` 时，同一 think 只追加一次自检，独立约定不替代作息；之后明确不安排就尊重，不再记录反复催促。
 - 已确认边界：life 不持有定向 QQ 文件/图片发送，由目标群聊/私聊 Agent 发送到当前会话；聊天与 life 统一使用 `getUserProfile(QQ|self)`；life-only `cancelWorker` 只取消当前回合，不删槽位、历史或文件；worker 补真实 `viewImage`（home 路径或 image_ref）与按需 `readFile`，不新增搜索或执行框架。worker 的 QQ 待取附件通过主服务受限回调解析，不持有 QQ 客户端。
 - worker 后台任务统一使用命名 tmux、任务目录、日志和退出码文件，不新增 jobs/PTY/完成通知服务。取消模型回合不等于 tmux 任务停止；共享 home 中的其他任务不得擅自接管、修改或停止。
 - worker 重启恢复必须直接使用 `max(context_through_id, context_start_id-1)` 作为当前工作集读取边界，不先加载全部旧轨迹再在内存补剪；旧历史仍可经历史工具在保留期内回读。

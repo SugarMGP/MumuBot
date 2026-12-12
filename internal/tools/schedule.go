@@ -25,6 +25,7 @@ func requireLifeContext(ctx context.Context) (*ToolContext, *memory.Manager, err
 }
 
 type PlanNextInput struct {
+	FreeTime     bool   `json:"free_time,omitempty" description:"下次回来有空随心安排时填 true，可能想起一条兴趣或旧日记。等任务、赴约或有事要核对时留空"`
 	At           string `json:"at,omitempty" description:"下一次回来看看的时间，RFC3339 或 2006-01-02 15:04:05；与 after_minutes 二选一"`
 	AfterMinutes int    `json:"after_minutes,omitempty" description:"多少分钟后回来看看；与 at 二选一"`
 	Activity     string `json:"activity" description:"接下来想做什么，一句话"`
@@ -32,6 +33,7 @@ type PlanNextInput struct {
 }
 
 type PlanNextOutput struct {
+	FreeTime   bool   `json:"free_time"`
 	Success    bool   `json:"success"`
 	At         string `json:"at"`
 	Activity   string `json:"activity"`
@@ -57,11 +59,11 @@ func planNext(ctx context.Context, input *PlanNextInput) (*PlanNextOutput, error
 	if !state.Awake {
 		return nil, fmt.Errorf("现在在睡：改起床时间用 sleepUntil，其他提醒用 manageSchedule")
 	}
-	row, err := mem.PlanLife(ctx, input.Activity, at, input.Note)
+	row, err := mem.PlanLife(ctx, input.Activity, at, input.Note, input.FreeTime)
 	if err != nil {
 		return nil, err
 	}
-	return &PlanNextOutput{Success: true, At: schedule.Format(at), Activity: input.Activity, ScheduleID: row.ID}, nil
+	return &PlanNextOutput{Success: true, At: schedule.Format(at), Activity: input.Activity, FreeTime: row.FreeTime, ScheduleID: row.ID}, nil
 }
 
 type ManageScheduleInput struct {
@@ -75,6 +77,7 @@ type ManageScheduleInput struct {
 }
 
 type ScheduleView struct {
+	FreeTime   bool   `json:"free_time,omitempty"`
 	ScheduleID uint   `json:"schedule_id"`
 	Target     string `json:"target"`
 	Purpose    string `json:"purpose"`
@@ -93,10 +96,10 @@ type ManageScheduleOutput struct {
 
 func scheduleView(row memory.Schedule, awake bool) ScheduleView {
 	view := ScheduleView{
-		ScheduleID: row.ID,
-		Target:     fmt.Sprintf("%s:%d", row.TargetKind, row.TargetID),
-		Purpose:    row.Purpose(awake),
-		Cron:       row.CronExpr, Text: row.Text, Enabled: row.Enabled,
+		ScheduleID: row.ID, FreeTime: row.FreeTime,
+		Target:  fmt.Sprintf("%s:%d", row.TargetKind, row.TargetID),
+		Purpose: row.Purpose(awake),
+		Cron:    row.CronExpr, Text: row.Text, Enabled: row.Enabled,
 	}
 	if row.RunAt != nil {
 		view.At = schedule.Format(*row.RunAt)
@@ -326,11 +329,11 @@ func NewPlanNextTool() (tool.Tool, error) {
 }
 
 func NewManageScheduleTool() (tool.Tool, error) {
-	return newFunctionTool("manageSchedule", "管理独立约定或重复事项：一次性用 at/after_minutes，每天或每周等固定事项用 cron，一次建立后自动推进，不必每回再建。列出、创建、修改或取消日程。purpose 为 next 的是下一次查看（planNext 的固定槽位），wake 是睡眠中的起床安排，commitment 是独立事项；允许统一修改固定槽位，修改或取消后用途会随醒睡状态重新派生。", manageSchedule)
+	return newFunctionTool("manageSchedule", "管理独立约定或重复事项，提过计划不等于托你提醒。一次性用 at/after_minutes，每天或每周等固定事项用 cron，一次建立后自动推进，不必每回再建。列出、创建、修改或取消日程。purpose 为 next 的是下一次查看（planNext 的固定槽位），wake 是睡眠中的起床安排，commitment 是独立事项；更改说明、改为重复或停用会取消空闲标记。", manageSchedule)
 }
 
 func NewSleepUntilTool() (tool.Tool, error) {
-	return newFunctionTool("sleepUntil", "准备睡眠并保存起床时间；到点由程序恢复醒着的状态并提醒你。", sleepUntil)
+	return newFunctionTool("sleepUntil", "睡前先核对要按时转给 QQ 的约定，安排在它之前起床。保存成功后结束本轮，睡眠期间 QQ 不开新回合。", sleepUntil)
 }
 
 func NewWakeUpTool() (tool.Tool, error) {

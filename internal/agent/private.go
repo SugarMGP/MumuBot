@@ -87,11 +87,7 @@ func (a *Agent) thinkPrivate(targetID int64) {
 		zap.L().Warn("私聊本轮步数已用完", zap.Int64("target_id", targetID))
 		return
 	}
-	chatAgent, err := a.newChatAgent(generation, generation.privateTools)
-	if err != nil {
-		zap.L().Warn("构建私聊运行态失败", zap.Int64("target_id", targetID), zap.Error(err))
-		return
-	}
+	chatAgent := a.newRoleAgent("chat", generation.roleModel, generation.privateTools)
 	messages, err := a.assembleMessages(ctx, session)
 	if err != nil {
 		zap.L().Warn("装配私聊上下文失败", zap.Int64("target_id", targetID), zap.Error(err))

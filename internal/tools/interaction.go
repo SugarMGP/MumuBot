@@ -96,7 +96,7 @@ func privateSpeakFunc(ctx context.Context, input *PrivateSpeakInput) (*SpeakOutp
 func NewSpeakTool() (tool.Tool, error) {
 	return newFunctionTool(
 		"speak",
-		"在群里发一条消息。按当前人设与场合提示词的要求，以第一人称“我”的当事人视角自然说话；一条消息只说一句语法和含义完整的话、不换行；回应具体某条消息时把该消息行首 [消息ID] 中的真实 OneBot 消息 ID 原样填进 reply_to，保留负号（连发多条回同一句时挂第一条即可），需要点名叫人时在 mentions 填对方 QQ 号（正文无需手写 @）。",
+		"在群里发一条消息。自然说清你的意思，不换行。回应具体某条消息时把该消息行首 [消息ID] 中的真实 OneBot 消息 ID 原样填进 reply_to，保留负号（连发多条回同一句时挂第一条即可），需要点名叫人时在 mentions 填对方 QQ 号（正文无需手写 @）。",
 		speakFunc,
 	)
 }
@@ -105,7 +105,7 @@ func NewSpeakTool() (tool.Tool, error) {
 func NewPrivateSpeakTool() (tool.Tool, error) {
 	return newFunctionTool(
 		"speak",
-		"在私聊里发一条消息。按当前人设与场合提示词的要求，以第一人称“我”的当事人视角自然说话；一条消息只说一句语法和含义完整的话、不换行；回应具体某条消息或之前交代的事时把该消息行首 [消息ID] 中的真实 OneBot 消息 ID 原样填进 reply_to，保留负号。",
+		"在私聊里发一条消息。自然说清你的意思，不换行。回应具体某条消息或之前交代的事时把该消息行首 [消息ID] 中的真实 OneBot 消息 ID 原样填进 reply_to，保留负号。",
 		privateSpeakFunc,
 	)
 }
@@ -196,7 +196,7 @@ func privatePokeFunc(ctx context.Context, _ *PrivatePokeInput) (*PokeOutput, err
 func NewPokeTool() (tool.Tool, error) {
 	return newFunctionTool(
 		"poke",
-		"戳一戳群里的某个群友（传对方 QQ 号），适合回应别人的戳一戳或偶尔逗一下熟人，不要频繁连戳。",
+		"戳一戳群里的某个群友（传对方 QQ 号），偶尔逗逗熟人，不因对方戳你就回戳。",
 		pokeFunc,
 	)
 }
@@ -205,7 +205,7 @@ func NewPokeTool() (tool.Tool, error) {
 func NewPrivatePokeTool() (tool.Tool, error) {
 	return newFunctionTool(
 		"poke",
-		"在私聊里戳一戳对方，适合回应戳一戳或偶尔轻松互动，不要频繁连戳。",
+		"在私聊里戳一戳对方，偶尔逗逗熟人，不因对方戳你就回戳。",
 		privatePokeFunc,
 	)
 }

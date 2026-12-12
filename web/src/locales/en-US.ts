@@ -270,7 +270,8 @@ const enUS: typeof zhCN = {
     emptyReason: "-",
   },
   memories: {
-    edit: "Edit content", editHint: "Only active memories can be edited. Up to 8,000 characters.", content: "Memory content",
+    labels: "Labels (one per line)",
+    edit: "Edit memory", editHint: "Up to 12 labels of 64 characters each. Terms and expressions need a trigger. Content: 8,000 characters max.", content: "Memory content",
     pin: "Pin", unpin: "Unpin", saved: "Memory updated", reload: "Reload saved content", discard: "Discard changes",
     delete: "Delete permanently", deleteTitle: "Permanently delete this memory?",
     deleteBody: "This memory and all its revisions will be permanently deleted and cannot be restored. Existing conversations, summaries and diaries are unaffected.",
@@ -301,6 +302,12 @@ const enUS: typeof zhCN = {
     notPinned: "No",
     back: "Back to memories",
     pinnedBadge: "Pinned memory",
+    expired: "Retention period ended",
+    adminArchive: "Archived by administrator",
+    adminEdit: "Edited by administrator",
+    subjectChange: "Subject: {{before}} → {{after}}",
+    typeChange: "Type: {{before}} → {{after}}",
+    labelChange: "Labels: {{before}} → {{after}}",
     revisions: "Revision history",
     noRevisions: "No revisions yet",
     version: "Version {{version}}",
@@ -697,7 +704,7 @@ const enUS: typeof zhCN = {
 
       reasoningEffort: "Reasoning effort",
       thinkingBudget: "Thinking budget",
-      thinkingBudgetHint: "Leave empty to leave unspecified; -1 for dynamic thinking, 0 to disable thinking, a positive integer for the token limit.",
+      thinkingBudgetHint: "A thinking level takes priority over this budget. Leave empty to leave unspecified; -1 for dynamic thinking, 0 to disable thinking, a positive integer for the token limit.",
       thinkingLevel: "Thinking level",
       thinkingBudgetValue: "Budget {{value}}",
 
@@ -783,6 +790,7 @@ const enUS: typeof zhCN = {
       mcpFailure: "Connection failed: {{reason}}",
       mcpUnknown: "Unknown reason",
       mcpErrors: {
+        config_failed: "Could not read the service configuration",
         connect_failed: "Could not connect to the service",
         initialize_failed: "Initialization failed",
         tool_discovery_failed: "Could not load tools",
@@ -881,6 +889,7 @@ const enUS: typeof zhCN = {
     },
   },
   errors: {
+    memory_classification: "Check the type and labels. Terms and expressions need a label with at least two characters including a letter.",
     memory_not_editable: "This memory is archived or expired and cannot be edited. Reload it to check its status.",
     memory_duplicate: "An active memory with the same content already exists. Review that entry first.",
     memory_delete_active: "Only archived memories can be permanently deleted.",
@@ -944,8 +953,11 @@ const enUS: typeof zhCN = {
       unknown: "Uncategorized",
     },
     memoryType: {
-      profile: "Profile",
-      experience: "Experience",
+      profile: "Facts",
+      experience: "Events",
+      interest: "Interests",
+      term: "Terms and slang",
+      expression: "Expressions",
       unknown: "Uncategorized",
     },
     subjectType: {

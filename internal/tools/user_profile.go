@@ -22,11 +22,12 @@ type UserProfileInput struct {
 }
 
 type UserPinnedMemory struct {
-	ID        uint   `json:"id"`
-	Label     string `json:"label"`
-	Content   string `json:"content"`
-	Version   uint64 `json:"version"`
-	UpdatedAt string `json:"updated_at"`
+	ID         uint     `json:"id"`
+	Labels     []string `json:"labels"`
+	MemoryType string   `json:"memory_type"`
+	Content    string   `json:"content"`
+	Version    uint64   `json:"version"`
+	UpdatedAt  string   `json:"updated_at"`
 }
 
 type UserProfileOutput struct {
@@ -101,7 +102,7 @@ func getUserProfileFunc(ctx context.Context, input *UserProfileInput) (*Result, 
 	}
 	for _, item := range pinned {
 		output.PinnedMemories = append(output.PinnedMemories, UserPinnedMemory{
-			ID: item.ID, Label: item.Label, Content: item.Content, Version: item.Version,
+			ID: item.ID, Labels: item.Labels, MemoryType: item.MemoryType, Content: item.Content, Version: item.Version,
 			UpdatedAt: item.UpdatedAt.Format("2006-01-02 15:04:05"),
 		})
 	}

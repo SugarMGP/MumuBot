@@ -39,6 +39,7 @@ type LifeStatusView struct {
 	NextCron       string `json:"next_cron,omitempty"`
 	NextText       string `json:"next_text,omitempty"`
 	NextPurpose    string `json:"next_purpose,omitempty"`
+	NextFreeTime   bool   `json:"next_free_time,omitempty"`
 	ReminderAt     string `json:"reminder_at,omitempty"`
 	ReminderText   string `json:"reminder_text,omitempty"`
 	SleepStartedAt string `json:"sleep_started_at,omitempty"`
@@ -142,6 +143,7 @@ func loadLifeStatus(ctx context.Context, tc *ToolContext) *LifeStatusView {
 			view.NextCron = fixed.CronExpr
 			view.NextText = fixed.Text
 			view.NextPurpose = fixed.Purpose(state.Awake)
+			view.NextFreeTime = fixed.FreeTime
 		}
 		if reminder != nil {
 			view.ReminderAt = schedule.Format(reminder.NextRunAt)

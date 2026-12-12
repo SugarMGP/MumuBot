@@ -122,6 +122,8 @@ type ToolContext struct {
 	StopCause  error
 	// ToolTranscriptID 是当前工具调用的 transcript 行号，工具顺序执行时只保留一个
 	ToolTranscriptID uint
+	// ChatReference 仅在本轮保留，以对应的真人输入为锚，不写入历史
+	ChatReference, ChatReferenceAnchor *agentic.Message
 	// Assembled 是本次模型请求实际装配并发送的 canonical 消息
 	Assembled []*agentic.Message
 	// ToolDeclarations 是本轮可用工具的声明，token 估算与用量校准共用

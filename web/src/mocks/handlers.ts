@@ -1,10 +1,12 @@
 import { http, HttpResponse, delay } from "msw";
+import type { MemoryUpdate } from "@/api/client-endpoints";
 import type {
   Conversation,
   LifeData,
   LifeSchedule,
   LogField,
   MemoryItem,
+  MemoryRevision,
   ModelProfile,
   MCPServerDetail,
   PersonaDetail,
@@ -113,6 +115,13 @@ const conversations: Conversation[] = emptySeed
       },
     ];
 
+const memoryTypes: Record<string, string[]> = {
+  self: ["profile", "interest", "experience"],
+  user: ["profile", "experience"],
+  group: ["profile", "term", "expression", "experience"],
+  object: ["profile", "term", "experience"],
+};
+
 const memories: MemoryItem[] = emptySeed
   ? []
   : Array.from({ length: 16 }, (_, index) => ({
@@ -120,8 +129,8 @@ const memories: MemoryItem[] = emptySeed
       version: 1,
       subject_type: ["group", "user", "self", "object"][index % 4],
       subject_target: ["90001", "10001", "self", "commute"][index % 4],
-      memory_type: index % 2 === 0 ? "profile" : "experience",
-      label: index % 3 === 0 ? "关于通勤的偏好" : "",
+      memory_type: index === 3 ? "term" : index % 2 === 0 ? "profile" : "experience",
+      labels: index === 3 ? ["司凤音乐", "司凤版"] : index % 3 === 0 ? ["关于通勤的偏好"] : [],
       content:
         index % 3 === 0
           ? "她记得对方每周一早上会坐很久的地铁，喜欢靠窗的位置。"
@@ -135,7 +144,7 @@ const memories: MemoryItem[] = emptySeed
       updated_at: iso(index * 300),
     }));
 
-const memoryRevisions = new Map(memories.map((item) => [item.id, [{ id: item.id, item_id: item.id, version: 1, before_content: "", after_content: item.content, before_status: "", after_status: item.status, reason: "Initial memory", created_at: item.created_at }]]));
+const memoryRevisions = new Map<number, MemoryRevision[]>(memories.map((item) => [item.id, [{ id: item.id, item_id: item.id, version: 1, before_content: "", after_content: item.content, before_status: "", after_status: item.status, reason: "Initial memory", created_at: item.created_at }]]));
 
 const summary = (index: number): TopicSummary => ({
   title: `话题 ${index + 1}：周末安排`,
@@ -805,38 +814,54 @@ export const handlers = [
     const keyword = (url.searchParams.get("keyword") || "").toLowerCase();
     const status = url.searchParams.get("status") || "";
     const subjectType = url.searchParams.get("subject_type") || "";
+    const type = url.searchParams.get("memory_type");
+    const target = url.searchParams.get("subject_target");
     const filtered = memories.filter(
       (item) =>
-        (!keyword || `${item.label} ${item.content}`.toLowerCase().includes(keyword)) &&
+        (!keyword || `${item.labels.join(" ")} ${item.content} ${item.subject_target}`.toLowerCase().includes(keyword)) &&
+        (!type || item.memory_type === type) && (!target || item.subject_target === target) &&
         (!status || item.status === status) &&
         (!subjectType || item.subject_type === subjectType),
     );
-    return ok(page(filtered, request));
+    return ok({ ...page(filtered, request), types_by_subject: memoryTypes });
   }),
   http.get("/api/v1/memories/:id", ({ params }) => {
     const item = memories.find((entry) => entry.id === Number(params.id));
     if (!item) return fail(404, "not_found", "记录不存在");
     return ok({
       item,
+      types: memoryTypes[item.subject_type],
       revisions: memoryRevisions.get(item.id) ?? [],
     });
   }),
   http.patch("/api/v1/memories/:id", async ({ request, params }) => {
-    const body = (await request.json()) as { version: number; content?: string; pinned?: boolean; status?: string };
+    const body = (await request.json()) as MemoryUpdate;
     const item = memories.find((entry) => entry.id === Number(params.id));
     if (!item) return fail(404, "not_found", "Not found");
     if (body.version !== item.version) return fail(409, "version_conflict", "Version conflict");
     if (item.status !== "active") return fail(409, "memory_not_editable", "Archived");
-    if ((body.status && body.status !== "archived") || (body.status && (body.content !== undefined || body.pinned !== undefined)) || (!body.status && body.content === undefined && body.pinned === undefined) || (body.content !== undefined && (!body.content.trim() || Array.from(body.content.trim()).length > 8000))) return fail(400, "validation_failed", "Invalid content");
-    const content = body.content?.trim();
-    if (content !== undefined && memories.some((other) => other.id !== item.id && other.status === "active" && other.subject_type === item.subject_type && other.subject_target === item.subject_target && other.memory_type === item.memory_type && other.content.trim().toLowerCase() === content.toLowerCase())) return fail(409, "memory_duplicate", "Duplicate memory");
+    const content = body.content?.trim() ?? item.content;
+    const type = body.memory_type ?? item.memory_type;
+    const labels = body.labels ?? item.labels;
+    if (!content || Array.from(content).length > 8000) return fail(400, "validation_failed", "Invalid content");
+    if (!memoryTypes[item.subject_type].includes(type) || labels.length > 12 || labels.some((label) => Array.from(label).length > 64) ||
+      (["term", "expression"].includes(type) && !labels.some((label) => Array.from(label).length >= 2 && /\p{L}/u.test(label)))) return fail(400, "memory_classification", "Invalid labels");
+    if (memories.some((other) => other.id !== item.id && other.status === "active" && other.subject_type === item.subject_type && other.subject_target === item.subject_target && other.memory_type === type && other.content.trim().toLowerCase() === content.toLowerCase())) return fail(409, "memory_duplicate", "Duplicate memory");
     const before = { ...item };
+    item.memory_type = type;
+    item.labels = labels;
     if (body.status) item.status = "archived";
     if (content !== undefined) item.content = content;
     if (body.pinned !== undefined) { item.pinned = body.pinned; item.forget_at = body.pinned ? undefined : new Date(Date.now() + 30 * 86400000).toISOString(); }
     item.version++;
     item.updated_at = new Date().toISOString();
-    memoryRevisions.get(item.id)?.unshift({ id: item.id * 1000 + item.version, item_id: item.id, version: item.version, before_content: before.content, after_content: item.content, before_status: before.status, after_status: item.status, reason: body.status ? "Archived by administrator" : "Edited by administrator", created_at: item.updated_at });
+    memoryRevisions.get(item.id)?.unshift({ id: item.id * 1000 + item.version, item_id: item.id, version: item.version, before_content: before.content, after_content: item.content, before_status: before.status, after_status: item.status, reason: "", created_at: item.updated_at,
+      changes: {
+        source: "admin",
+        memory_type: before.memory_type !== type ? [before.memory_type, type] : undefined,
+        labels: body.labels ? [before.labels, labels] : undefined,
+      },
+    });
     return ok(item);
   }),
   http.delete("/api/v1/memories/:id", ({ params }) => {
@@ -1232,8 +1257,8 @@ export const handlers = [
         connected: true,
         agent_ready: true,
         reconnect_sec: 5,
-        schema_version: 19,
-        latest_schema_version: 19,
+        schema_version: 21,
+        latest_schema_version: 21,
         self_id: 3889000000,
         media_max_bytes_mb: 10,
       },

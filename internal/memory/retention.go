@@ -138,7 +138,7 @@ func archiveExpiredMemoriesTx(tx *gorm.DB, condition string, args []any, now tim
 				BeforeContent: row.Content, AfterContent: row.Content,
 				BeforeStatus: row.Status, AfterStatus: "archived",
 				BeforePinned: row.Pinned, AfterPinned: row.Pinned,
-				Reason: "保留期到期", CreatedAt: now,
+				Changes: &RevisionChanges{Source: "retention"}, CreatedAt: now,
 			}).Error; err != nil {
 				return total, err
 			}

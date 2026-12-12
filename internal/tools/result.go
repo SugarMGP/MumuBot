@@ -3,6 +3,7 @@ package tools
 import (
 	"context"
 	"fmt"
+	"reflect"
 	"strings"
 
 	"github.com/bytedance/sonic"
@@ -90,16 +91,19 @@ type TerminalToolError struct{ error }
 // NewTerminalToolError 标记必须结束当前 Agent 轮次的错误
 func NewTerminalToolError(err error) error { return &TerminalToolError{error: err} }
 
-// newFunctionTool 与旧 utils.InferTool 同形的泛型包装，按输入类型生成参数 schema
+// newFunctionTool 按参数类型生成工具声明
 func newFunctionTool[I, O any](name, description string, fn func(context.Context, I) (O, error), opts ...function.Option) (tool.Tool, error) {
 	options := append([]function.Option{function.WithName(name), function.WithDescription(description)}, opts...)
+	// 框架从零值推导输出结构；接口的零值没有动态类型，直接反射会崩溃
+	if reflect.TypeFor[O]().Kind() == reflect.Interface {
+		options = append(options, function.WithDisableOutputSchemaGen())
+	}
 	return function.NewFunctionTool(fn, options...), nil
 }
 
 // newEnhancedTool 构造可以返回图片、音频、视频或文件的工具
 func newEnhancedTool[I any](name, description string, fn func(context.Context, I) (*Result, error), opts ...function.Option) (tool.Tool, error) {
-	options := append([]function.Option{function.WithName(name), function.WithDescription(description)}, opts...)
-	return function.NewFunctionTool(fn, options...), nil
+	return newFunctionTool(name, description, fn, opts...)
 }
 
 // ResultOf 取出多模态工具结果

@@ -112,7 +112,7 @@ type memoryDTO struct {
 	SubjectType    string     `json:"subject_type"`
 	SubjectTarget  string     `json:"subject_target"`
 	MemoryType     string     `json:"memory_type"`
-	Label          string     `json:"label"`
+	Labels         []string   `json:"labels"`
 	Content        string     `json:"content"`
 	Pinned         bool       `json:"pinned"`
 	Status         string     `json:"status"`
@@ -124,6 +124,7 @@ type memoryDTO struct {
 }
 
 type memoryDetailResponse struct {
+	Types     []string                   `json:"types"`
 	Item      memoryDTO                  `json:"item"`
 	Revisions []memory.KnowledgeRevision `json:"revisions"`
 }

@@ -8,20 +8,14 @@ import (
 
 	"mumu-bot/internal/agentic"
 
+	"github.com/bytedance/sonic"
 	"trpc.group/trpc-go/trpc-agent-go/model"
-)
-
-const (
-	toolImageNotice = "工具返回了图片结果，图片在紧随其后的用户消息中。"
-	toolMediaNotice = "工具返回了附件结果，附件在紧随其后的用户消息中。"
-	toolImageLabel  = "[工具结果图片｜工具=%s｜CallID=%s]"
-	toolFileLabel   = "[工具结果附件｜工具=%s｜CallID=%s]"
 )
 
 // ToModelMessages 把 transcript 消息转成模型请求；守卫、媒体外移和原生状态都在这里收口
 func ToModelMessages(provider, modelName string, input []*agentic.Message) []model.Message {
 	guarded := guardToolChains(input)
-	adjusted := moveToolMedia(guarded)
+	adjusted := moveToolMedia(guarded, provider == ProviderResponses)
 	out := make([]model.Message, 0, len(adjusted))
 	for _, message := range adjusted {
 		out = append(out, toModelMessage(provider, modelName, message))
@@ -133,7 +127,7 @@ func toModelMessage(provider, modelName string, message *agentic.Message) model.
 		return model.Message{}
 	}
 	if result := toolResultOf(message); result != nil {
-		return model.Message{Role: model.RoleTool, ToolID: result.CallID, ToolName: result.Name, Content: toolResultText(result)}
+		return toolOutputMessage(result)
 	}
 
 	out := model.Message{}
@@ -262,16 +256,6 @@ func toolResultOf(message *agentic.Message) *agentic.FunctionToolResult {
 	return nil
 }
 
-func toolResultText(result *agentic.FunctionToolResult) string {
-	var texts []string
-	for _, part := range result.Content {
-		if part != nil && part.Text != nil {
-			texts = append(texts, part.Text.Text)
-		}
-	}
-	return strings.Join(texts, "\n")
-}
-
 func imagePart(image *agentic.UserInputImage) model.ContentPart {
 	return imageData(image.URL, image.Base64Data, image.MIMEType, image.Detail)
 }
@@ -340,7 +324,6 @@ func stringPtr(value string) *string { return &value }
 
 type callRef struct {
 	assistant int
-	original  string
 	wire      string
 	name      string
 	matched   bool
@@ -375,6 +358,7 @@ func guardToolChains(input []*agentic.Message) []*agentic.Message {
 		if message.Role == agentic.RoleAssistant && hasToolCall(message) {
 			copied := cloneMessage(message)
 			position := len(out)
+			renamed := false
 			for _, block := range copied.ContentBlocks {
 				if block == nil || block.FunctionToolCall == nil {
 					continue
@@ -389,9 +373,13 @@ func guardToolChains(input []*agentic.Message) []*agentic.Message {
 					wire = fmt.Sprintf("%s_dup%d", original, suffix)
 				}
 				used[wire] = true
+				ref := &callRef{assistant: position, wire: wire, name: call.Name}
+				byOriginal[call.CallID] = append(byOriginal[call.CallID], ref)
+				renamed = renamed || wire != call.CallID
 				call.CallID = wire
-				ref := &callRef{assistant: position, original: original, wire: wire, name: call.Name}
-				byOriginal[original] = append(byOriginal[original], ref)
+			}
+			if renamed && copied.ProviderData != nil {
+				syncNativeCallIDs(copied)
 			}
 			out = append(out, copied)
 			continue
@@ -417,6 +405,25 @@ func guardToolChains(input []*agentic.Message) []*agentic.Message {
 		final = append(final, repairs[index]...)
 	}
 	return final
+}
+
+// syncNativeCallIDs 同步出站副本的编号。Responses 按原生记录回放，不能只改投影里的工具调用
+func syncNativeCallIDs(message *agentic.Message) {
+	data := *message.ProviderData
+	var items []map[string]json.RawMessage
+	if sonic.Unmarshal(data.Payload, &items) != nil {
+		return
+	}
+	calls := toolCallsOf(message)
+	for _, item := range items {
+		if string(item["type"]) != `"function_call"` || len(calls) == 0 {
+			continue
+		}
+		item["call_id"], _ = sonic.Marshal(calls[0].CallID)
+		calls = calls[1:]
+	}
+	data.Payload, _ = sonic.Marshal(items)
+	message.ProviderData = &data
 }
 
 func hasToolCall(message *agentic.Message) bool {
@@ -461,123 +468,18 @@ func cloneMessage(message *agentic.Message) *agentic.Message {
 			continue
 		}
 		blockCopy := *block
+		// 守卫会改写重复的 CallID，不得通过浅拷贝修改原始工作集
+		if block.FunctionToolCall != nil {
+			call := *block.FunctionToolCall
+			blockCopy.FunctionToolCall = &call
+		}
+		if block.FunctionToolResult != nil {
+			result := *block.FunctionToolResult
+			blockCopy.FunctionToolResult = &result
+		}
 		copied.ContentBlocks[index] = &blockCopy
 	}
 	return &copied
-}
-
-// moveToolMedia 把工具回执里的媒体移到整组回执之后的 user 消息；三个适配器都不接受工具结果媒体
-func moveToolMedia(input []*agentic.Message) []*agentic.Message {
-	out := make([]*agentic.Message, 0, len(input)+1)
-	pending := make([]*agentic.ContentBlock, 0)
-	flush := func() {
-		if len(pending) == 0 {
-			return
-		}
-		message := &agentic.Message{Role: agentic.RoleUser, Extra: map[string]any{"source": "tool_result_media"}}
-		message.ContentBlocks = append(message.ContentBlocks, pending...)
-		out = append(out, message)
-		pending = pending[:0]
-	}
-	for _, message := range input {
-		if message == nil {
-			continue
-		}
-		rewritten, media, toolOnly := rewriteToolMedia(message)
-		if !toolOnly {
-			flush()
-		}
-		out = append(out, rewritten)
-		pending = append(pending, media...)
-		if !toolOnly {
-			flush()
-		}
-	}
-	flush()
-	return out
-}
-
-func rewriteToolMedia(message *agentic.Message) (*agentic.Message, []*agentic.ContentBlock, bool) {
-	blocks := make([]*agentic.ContentBlock, 0, len(message.ContentBlocks))
-	var media []*agentic.ContentBlock
-	hasResult := false
-	toolOnly := true
-	changed := false
-	for _, block := range message.ContentBlocks {
-		if block == nil || block.FunctionToolResult == nil {
-			toolOnly = false
-			blocks = append(blocks, block)
-			continue
-		}
-		hasResult = true
-		result := block.FunctionToolResult
-		content := make([]*agentic.FunctionToolResultContentBlock, 0, len(result.Content))
-		var moved []*agentic.ContentBlock
-		imageOnly := true
-		for _, part := range result.Content {
-			if part == nil {
-				continue
-			}
-			switch part.Type {
-			case agentic.ToolResultPartText:
-				content = append(content, part)
-			case agentic.ToolResultPartImage:
-				if part.Image != nil {
-					moved = append(moved, agentic.NewContentBlock(part.Image))
-				}
-			case agentic.ToolResultPartAudio:
-				if part.Audio != nil {
-					imageOnly = false
-					moved = append(moved, agentic.NewContentBlock(part.Audio))
-				}
-			case agentic.ToolResultPartVideo:
-				if part.Video != nil {
-					imageOnly = false
-					moved = append(moved, agentic.NewContentBlock(part.Video))
-				}
-			case agentic.ToolResultPartFile:
-				if part.File != nil {
-					imageOnly = false
-					moved = append(moved, agentic.NewContentBlock(part.File))
-				}
-			}
-		}
-		if len(moved) == 0 {
-			blocks = append(blocks, block)
-			continue
-		}
-		changed = true
-		if len(content) == 0 {
-			text := toolMediaNotice
-			if imageOnly {
-				text = toolImageNotice
-			}
-			content = append(content, &agentic.FunctionToolResultContentBlock{
-				Type: agentic.ToolResultPartText,
-				Text: &agentic.UserInputText{Text: text},
-			})
-		}
-		blockCopy := *block
-		resultCopy := *result
-		resultCopy.Content = content
-		blockCopy.FunctionToolResult = &resultCopy
-		blocks = append(blocks, &blockCopy)
-		label := toolImageLabel
-		if !imageOnly {
-			label = toolFileLabel
-		}
-		media = append(media, agentic.NewContentBlock(&agentic.UserInputText{Text: fmt.Sprintf(label, result.Name, result.CallID)}))
-		media = append(media, moved...)
-	}
-	if !hasResult {
-		toolOnly = false
-	}
-	if !changed {
-		return message, nil, toolOnly
-	}
-	copied := cloneMessage(message)
-	copied.ContentBlocks = blocks
-	return copied, media, toolOnly
 }
 
 // FromModelMessages 把运行时内部补出的 assistant/tool 消息还原成 transcript 契约

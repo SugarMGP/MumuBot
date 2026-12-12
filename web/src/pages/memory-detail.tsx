@@ -8,7 +8,7 @@ import { PageSkeleton } from "@/components/admin/loading";
 import { toastApiError, toastSuccess } from "@/components/admin/toast";
 import { ConfirmDialog } from "@/components/admin/confirm-dialog";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Field, Textarea } from "@/components/ui/form-controls";
+import { Field, NativeSelect, Textarea } from "@/components/ui/form-controls";
 import { Spinner } from "@/components/ui/spinner";
 import { DirtyGuardDialog, useDirtyGuard } from "@/hooks/use-dirty-guard";
 import { ApiError } from "@/api/client";
@@ -17,6 +17,11 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { formatDateTime } from "@/lib/format";
 import { enumLabel, subjectText } from "@/lib/labels";
+import type { MemoryItem, MemoryRevision } from "@/api/types";
+
+function editDraft(item: MemoryItem) {
+  return { original: item, content: item.content, type: item.memory_type, labels: item.labels.join("\n") };
+}
 
 export default function MemoryDetailPage() {
   const { t } = useTranslation();
@@ -24,11 +29,13 @@ export default function MemoryDetailPage() {
   const location = useLocation();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const [draft, setDraft] = useState<{ content: string; original: string; version: number } | null>(null);
+  const [draft, setDraft] = useState<ReturnType<typeof editDraft> | null>(null);
   const [discard, setDiscard] = useState<"close" | "reload" | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [editError, setEditError] = useState("");
-  const blocker = useDirtyGuard(draft !== null && draft.content !== draft.original);
+  const dirty = draft !== null && (draft.content !== draft.original.content ||
+    draft.type !== draft.original.memory_type || draft.labels !== draft.original.labels.join("\n"));
+  const blocker = useDirtyGuard(dirty);
   const memoryId = Number(id);
   const validMemoryId = Number.isInteger(memoryId) && memoryId > 0;
   const query = useQuery({
@@ -94,7 +101,7 @@ export default function MemoryDetailPage() {
 
       <div className="flex flex-wrap items-start justify-between gap-4">
         <PageHeader
-          title={item.label || item.content.slice(0, 40)}
+          title={item.labels[0] || item.content.slice(0, 40)}
           subtitle={`${enumLabel(t, "memoryType", item.memory_type)} · ${subjectText(t, item.subject_type, item.subject_target)}`}
           tag={
             <span className="flex items-center gap-2">
@@ -107,7 +114,7 @@ export default function MemoryDetailPage() {
         />
         <div className="flex shrink-0 items-center gap-2">
           {item.status === "active" ? <>
-            <Button size="sm" variant="outline" disabled={mutation.isPending} onClick={() => { setEditError(""); setDraft({ content: item.content, original: item.content, version: item.version }); }}>{t("memories.edit")}</Button>
+            <Button size="sm" variant="outline" disabled={mutation.isPending} onClick={() => { setEditError(""); setDraft(editDraft(item)); }}>{t("memories.edit")}</Button>
             <Button size="sm" variant="outline" disabled={mutation.isPending} onClick={() => mutation.mutate({ version: item.version, pinned: !item.pinned })}>
               {mutation.isPending && mutation.variables.pinned !== undefined ? <Spinner /> : null}
               {t(item.pinned ? "memories.unpin" : "memories.pin")}
@@ -120,6 +127,11 @@ export default function MemoryDetailPage() {
 
       <Card>
         <div className="admin-card-pad">
+          {item.labels.length > 1 ? (
+            <div className="mb-3 flex flex-wrap gap-2">
+              {item.labels.slice(1).map((label) => <Badge key={label} variant="ghost">{label}</Badge>)}
+            </div>
+          ) : null}
           <p className="admin-prose whitespace-pre-wrap break-words">
             {item.content}
           </p>
@@ -177,6 +189,7 @@ export default function MemoryDetailPage() {
                         {revision.after_content}
                       </p>
                     ) : null}
+                    <RevisionChanges revision={revision} />
                     {revision.reason ? (
                       <p className="text-xs text-muted-foreground">
                         {t("memories.reason", { reason: revision.reason })}
@@ -201,20 +214,33 @@ export default function MemoryDetailPage() {
       />
       <Dialog open={draft !== null} onOpenChange={(open) => {
         if (open || mutation.isPending) return;
-        if (draft && draft.content !== draft.original) setDiscard("close"); else setDraft(null);
+        if (dirty) setDiscard("close"); else setDraft(null);
       }}>
         <DialogContent>
           <DialogHeader><DialogTitle>{t("memories.edit")}</DialogTitle><DialogDescription>{t("memories.editHint")}</DialogDescription></DialogHeader>
+          <Field label={t("memories.filters.memoryType")}>
+            <NativeSelect value={draft?.type ?? ""} disabled={mutation.isPending} aria-label={t("memories.filters.memoryType")}
+              onChange={(event) => setDraft((value) => value ? { ...value, type: event.target.value } : value)}>
+              {query.data.types.map((type) => <option key={type} value={type}>{enumLabel(t, "memoryType", type)}</option>)}
+            </NativeSelect>
+          </Field>
+          <Field label={t("memories.labels")}>
+            <Textarea rows={3} value={draft?.labels ?? ""} disabled={mutation.isPending} aria-label={t("memories.labels")}
+              onChange={(event) => setDraft((value) => value ? { ...value, labels: event.target.value } : value)} />
+          </Field>
           <Field label={t("memories.content")}>
-            <Textarea rows={10} value={draft?.content ?? ""} disabled={mutation.isPending} aria-label={t("memories.content")}
+            <Textarea rows={6} value={draft?.content ?? ""} disabled={mutation.isPending} aria-label={t("memories.content")}
               onChange={(event) => setDraft((value) => value ? { ...value, content: event.target.value } : value)} />
           </Field>
           {editError ? <p role="alert" className="text-sm text-destructive">{t(`errors.${editError}`, { defaultValue: t("errors.unknown") })}</p> : null}
-          {draft && draft.version !== item.version ? <p role="alert" className="text-sm text-destructive">{t("errors.version_conflict")}</p> : null}
+          {draft && draft.original.version !== item.version ? <p role="alert" className="text-sm text-destructive">{t("errors.version_conflict")}</p> : null}
           <DialogFooter>
             <Button variant="ghost" disabled={mutation.isPending} onClick={() => setDiscard("reload")}>{t("memories.reload")}</Button>
-            <Button disabled={mutation.isPending || !draft?.content.trim() || Array.from(draft.content.trim()).length > 8000 || draft.content === draft.original}
-              onClick={() => draft && mutation.mutate({ version: draft.version, content: draft.content.trim() })}>
+            <Button disabled={mutation.isPending || !draft?.content.trim() || Array.from(draft.content.trim()).length > 8000 || !dirty || draft.original.version !== item.version}
+              onClick={() => draft && mutation.mutate({
+                version: draft.original.version, content: draft.content.trim(), memory_type: draft.type,
+                labels: draft.labels === draft.original.labels.join("\n") ? undefined : draft.labels.split("\n").map((label) => label.trim()).filter(Boolean),
+              })}>
               {mutation.isPending ? <Spinner /> : null}{t("common.save")}
             </Button>
           </DialogFooter>
@@ -226,7 +252,7 @@ export default function MemoryDetailPage() {
             void query.refetch().then((result) => {
               if (result.data && !result.isError) {
                 const fresh = result.data.item;
-                setDraft(fresh.status === "active" ? { content: fresh.content, original: fresh.content, version: fresh.version } : null);
+                setDraft(fresh.status === "active" ? editDraft(fresh) : null);
                 setEditError("");
               }
               else toastApiError(result.error);
@@ -239,4 +265,28 @@ export default function MemoryDetailPage() {
 
     </div>
   );
+}
+
+function RevisionChanges({ revision }: { revision: MemoryRevision }) {
+  const { t } = useTranslation();
+  const changes = revision.changes;
+  if (!changes) return null;
+  const lines: string[] = [];
+  if (changes.source === "retention") lines.push(t("memories.expired"));
+  if (changes.source === "admin") {
+    lines.push(t(revision.after_status === "archived" ? "memories.adminArchive" : "memories.adminEdit"));
+  }
+  if (changes.subject) {
+    const [before, after] = changes.subject.map(({ type, target }) => subjectText(t, type, target));
+    lines.push(t("memories.subjectChange", { before, after }));
+  }
+  if (changes.memory_type) {
+    const [before, after] = changes.memory_type.map((type) => enumLabel(t, "memoryType", type));
+    lines.push(t("memories.typeChange", { before, after }));
+  }
+  if (changes.labels) {
+    const [before, after] = changes.labels.map((labels) => labels.join(" · ") || t("common.none"));
+    lines.push(t("memories.labelChange", { before, after }));
+  }
+  return lines.map((line) => <p key={line} className="break-words text-xs text-muted-foreground">{line}</p>);
 }
