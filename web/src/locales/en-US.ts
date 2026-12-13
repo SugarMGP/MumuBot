@@ -228,6 +228,8 @@ const enUS: typeof zhCN = {
     },
   },
   login: {
+    showKey: "Show key",
+    hideKey: "Hide key",
     title: "Admin console",
     subtitle: "Enter the administrator key to sign in.",
     adminKey: "Administrator key",
@@ -240,6 +242,9 @@ const enUS: typeof zhCN = {
       "No administrator key is configured, so the admin console is unavailable.",
   },
   dashboard: {
+    upcoming: "Up next",
+    openLife: "View life",
+    allStatus: "System details",
     title: "Overview",
     subtitle: "Runtime status and memory at a glance.",
     metrics: {
@@ -270,6 +275,7 @@ const enUS: typeof zhCN = {
     emptyReason: "-",
   },
   memories: {
+    clearFilters: "Clear filters",
     labels: "Labels (one per line)",
     edit: "Edit memory", editHint: "Up to 12 labels of 64 characters each. Terms and expressions need a trigger. Content: 8,000 characters max.", content: "Memory content",
     pin: "Pin", unpin: "Unpin", saved: "Memory updated", reload: "Reload saved content", discard: "Discard changes",
@@ -406,6 +412,8 @@ const enUS: typeof zhCN = {
     knowledge: "Memories",
   },
   contacts: {
+    search: "Search by name or number",
+    noMatch: "No matching conversations",
     batchBlock: "Block selected",
     batchRestore: "Unblock selected",
     selectAll: "Select all {{kind}}",
@@ -443,6 +451,8 @@ const enUS: typeof zhCN = {
     idLabel: "QQ {{id}}",
   },
   stickers: {
+    previous: "Previous sticker",
+    next: "Next sticker",
     title: "Stickers",
     subtitle: "Review and manage the stickers she uses in replies.",
     searchPlaceholder: "Search description, file name or hash…",
@@ -464,6 +474,7 @@ const enUS: typeof zhCN = {
     noDescription: "No description",
   },
   personas: {
+    cloneToEdit: "Copy and edit",
     identity: {
       title: "Role and master",
       description: "The role name and master apply to all presets and stay the same when you switch.",
@@ -548,10 +559,10 @@ const enUS: typeof zhCN = {
     },
     sectionNav: "Settings sections",
     sections: {
-      agent: "Thinking & concurrency",
+      agent: "Thinking",
       chat: "Conversation",
       compactor: "Context",
-      maintenance: "Maintenance reminders",
+      maintenance: "Reminders",
       retention: "Memory & history",
       media: "Images",
       debug: "Debug",

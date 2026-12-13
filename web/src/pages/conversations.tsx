@@ -11,7 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { Card } from "@/components/ui/card";
-import { Checkbox, Textarea } from "@/components/ui/form-controls";
+import { Checkbox, Input, Textarea } from "@/components/ui/form-controls";
 import { cn } from "@/lib/cn";
 import { formatDateTime } from "@/lib/format";
 import { ConfirmDialog } from "@/components/admin/confirm-dialog";
@@ -169,7 +169,7 @@ function ConversationRow({
             {conversation.extra_prompt}
           </p>
         ) : (
-          <p className="text-xs text-muted-foreground/60">
+          <p className="text-xs text-muted-foreground">
             {t("contacts.extraPromptEmpty")}
           </p>
         )
@@ -194,6 +194,7 @@ function ConversationRow({
 export default function ConversationsPage() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
+  const [search, setSearch] = useState("");
   const [dirtyRows, setDirtyRows] = useState<Record<string, boolean>>({});
   const [selected, setSelected] = useState<Record<string, number[]>>({});
   const blocker = useDirtyGuard(Object.values(dirtyRows).some(Boolean));
@@ -283,12 +284,17 @@ export default function ConversationsPage() {
     );
   }
 
+  const needle = search.trim().toLowerCase();
   const renderList = (
     kind: string,
     title: string,
-    items: Conversation[],
+    all: Conversation[],
     empty: string,
   ) => {
+    const items = all.filter((item) =>
+      !needle || dirtyRows[`${kind}:${item.target_id}`] ||
+      [item.name, item.remote_remark, String(item.target_id)].some((value) => value?.toLowerCase().includes(needle)),
+    );
     const chosen = items.filter((item) => selected[kind]?.includes(item.target_id));
     const allSelected = items.length > 0 && chosen.length === items.length;
     const pending = mutation.isPending && mutation.variables.kind === kind && "targetIDs" in mutation.variables;
@@ -307,9 +313,10 @@ export default function ConversationsPage() {
                 }))}
               />
               <h2 className="admin-card-title-compact text-foreground">{title}</h2>
+              {chosen.length === 0 && <span className="text-xs text-muted-foreground">{items.length}</span>}
               {chosen.length > 0 ? <Badge variant="ghost">{t("contacts.selected", { count: chosen.length, total: items.length })}</Badge> : null}
             </div>
-            <div className="flex items-center gap-2">
+            {chosen.length > 0 && <div className="flex items-center gap-2">
               <Button
                 size="sm"
                 variant="outline"
@@ -328,12 +335,12 @@ export default function ConversationsPage() {
                 {pending && "targetIDs" in mutation.variables && !mutation.variables.blocked ? <Spinner /> : null}
                 {t("contacts.batchRestore")}
               </Button>
-            </div>
+            </div>}
           </div>
           <div className="mt-2 divide-y divide-border">
             {items.length === 0 ? (
               <p className="py-8 text-center text-sm text-muted-foreground">
-                {empty}
+                {needle ? t("contacts.noMatch") : empty}
               </p>
             ) : (
               items.map((conversation) => {
@@ -395,6 +402,8 @@ export default function ConversationsPage() {
       <PageHeader
         title={t("contacts.title")}
         subtitle={t("contacts.subtitle")}
+        actions={<Input type="search" className="w-64" aria-label={t("contacts.search")} placeholder={t("contacts.search")}
+          value={search} onChange={(event) => { setSearch(event.target.value); setSelected({}); }} />}
       />
       {renderList("group", t("contacts.groups"), query.data.groups, t("contacts.emptyGroups"))}
       {renderList(

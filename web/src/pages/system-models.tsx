@@ -172,7 +172,6 @@ export default function SystemModelsPage() {
         <PageHeader
           title={t("system.title")}
           subtitle={t("system.subtitle")}
-          tag={t("system.tabs.models")}
         />
         <SystemTabs />
       </div>
@@ -248,7 +247,7 @@ export default function SystemModelsPage() {
                 {item.value}
               </p>
               {item.hint ? (
-                <p className="admin-caption-text mt-1 text-muted-foreground/60">
+                <p className="admin-caption-text mt-1 text-muted-foreground">
                   {item.hint}
                 </p>
               ) : null}

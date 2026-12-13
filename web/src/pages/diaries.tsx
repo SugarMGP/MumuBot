@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useRef, useLayoutEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import ReactMarkdown from "react-markdown";
@@ -15,6 +15,7 @@ import { formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/cn";
 
 const pad = (value: number) => String(value).padStart(2, "0");
+const daySteps: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
 const weekdayKeys = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 const dateKeyPattern = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -95,6 +96,14 @@ export default function DiariesPage() {
   }).format(dateFromKey(selectedDate));
   const entry = dayQuery.data?.entry ?? null;
 
+  const dateFocus = useRef("");
+  const monthGridRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (dateFocus.current === selectedDate) {
+      monthGridRef.current?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus();
+      dateFocus.current = "";
+    }
+  }, [selectedDate]);
   const selectDate = (date: string) => update({ date, month: undefined });
   const shift = (delta: number) =>
     update({ month: shiftMonth(month, delta) });
@@ -129,14 +138,14 @@ export default function DiariesPage() {
             </Button>
           </div>
 
-          <div className="mt-4 grid grid-cols-7 gap-1 text-center text-xs text-muted-foreground/75">
+          <div className="mt-4 grid grid-cols-7 gap-1 text-center text-xs text-muted-foreground">
             {weekdayKeys.map((key) => (
               <span key={key} className="py-1">
                 {t(`diaries.weekdays.${key}`)}
               </span>
             ))}
           </div>
-          <div className="mt-1 grid grid-cols-7 gap-1">
+          <div ref={monthGridRef} className="mt-1 grid grid-cols-7 gap-1">
             {cells.map((date, index) => {
               if (!date) {
                 return <span key={`empty-${index}`} aria-hidden="true" />;
@@ -149,6 +158,16 @@ export default function DiariesPage() {
                   type="button"
                   aria-label={t("diaries.selectDate", { date })}
                   aria-pressed={selected}
+                  aria-current={isToday ? "date" : undefined}
+                  onKeyDown={(event) => {
+                    const step = daySteps[event.key];
+                    if (!step || event.altKey || event.ctrlKey || event.metaKey) return;
+                    event.preventDefault();
+                    const next = dateFromKey(date);
+                    next.setDate(next.getDate() + step);
+                    dateFocus.current = `${next.getFullYear()}-${pad(next.getMonth() + 1)}-${pad(next.getDate())}`;
+                    update({ date: dateFocus.current, month: undefined }, { replace: true });
+                  }}
                   onClick={() => selectDate(date)}
                   className={cn(
                     "relative flex h-9 items-center justify-center rounded-lg text-sm tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35",
@@ -187,13 +206,14 @@ export default function DiariesPage() {
               </Button>
             </div>
           ) : monthQuery.data && monthQuery.data.dates.length === 0 ? (
-            <p className="mt-4 text-xs text-muted-foreground/60">
+            <p className="mt-4 text-xs text-muted-foreground">
               {t("diaries.emptyMonth")}
             </p>
           ) : null}
         </SectionCard>
 
         <SectionCard
+          className="diary-paper"
           title={
             <span className="flex items-center gap-2">
               {entryTitle}
@@ -243,7 +263,7 @@ export default function DiariesPage() {
               <p className="text-sm text-destructive">
                 {t("diaries.loadFailed")}
               </p>
-              <p className="text-xs text-muted-foreground/75">
+              <p className="text-xs text-muted-foreground">
                 {t("diaries.loadFailedHint")}
               </p>
               <Button
@@ -257,12 +277,15 @@ export default function DiariesPage() {
               </Button>
             </div>
           ) : !entry ? (
-            <p className="text-sm text-muted-foreground/75">
+            <p className="text-sm text-muted-foreground">
               {t("diaries.noEntry")}
             </p>
           ) : (
-            <div className="space-y-4">
-              <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground/75">
+            <div key={selectedDate} className="diary-entry mx-auto w-full max-w-[72ch] space-y-6">
+              <div className="admin-prose max-w-none space-y-4 [&_a]:text-primary [&_a]:underline [&_a]:underline-offset-4 [&_blockquote]:border-l-2 [&_blockquote]:border-primary/30 [&_blockquote]:pl-4 [&_blockquote]:text-muted-foreground [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:py-0.5 [&_code]:text-xs [&_h1]:mt-6 [&_h1]:text-xl [&_h1]:font-semibold [&_h1]:text-foreground [&_h2]:mt-5 [&_h2]:text-lg [&_h2]:font-semibold [&_h2]:text-foreground [&_h3]:mt-4 [&_h3]:text-sm [&_h3]:font-semibold [&_h3]:text-foreground [&_hr]:border-border [&_li]:ml-4 [&_ul_li]:list-disc [&_ol_li]:list-decimal [&_pre]:overflow-x-auto [&_pre]:rounded-lg [&_pre]:bg-muted/60 [&_pre]:p-3 [&_strong]:font-semibold [&_strong]:text-foreground [&_ul]:space-y-1">
+                <ReactMarkdown>{entry.markdown}</ReactMarkdown>
+              </div>
+              <div className="flex flex-wrap gap-x-5 gap-y-1 border-t border-border pt-4 text-xs text-muted-foreground">
                 <span>
                   {t("diaries.createdAt", {
                     time: formatDateTime(entry.created_at),
@@ -273,9 +296,6 @@ export default function DiariesPage() {
                     time: formatDateTime(entry.updated_at),
                   })}
                 </span>
-              </div>
-              <div className="admin-prose max-w-none space-y-4 [&_a]:text-primary [&_a]:underline [&_a]:underline-offset-4 [&_blockquote]:border-l-2 [&_blockquote]:border-primary/30 [&_blockquote]:pl-4 [&_blockquote]:text-muted-foreground [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:py-0.5 [&_code]:text-xs [&_h1]:mt-6 [&_h1]:text-xl [&_h1]:font-semibold [&_h1]:text-foreground [&_h2]:mt-5 [&_h2]:text-lg [&_h2]:font-semibold [&_h2]:text-foreground [&_h3]:mt-4 [&_h3]:text-sm [&_h3]:font-semibold [&_h3]:text-foreground [&_hr]:border-border [&_li]:ml-4 [&_ul_li]:list-disc [&_ol_li]:list-decimal [&_pre]:overflow-x-auto [&_pre]:rounded-lg [&_pre]:bg-muted/60 [&_pre]:p-3 [&_strong]:font-semibold [&_strong]:text-foreground [&_ul]:space-y-1">
-                <ReactMarkdown>{entry.markdown}</ReactMarkdown>
               </div>
             </div>
           )}

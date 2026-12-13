@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { motion, useReducedMotion } from "motion/react";
-import { Suspense, useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Navigate,
@@ -12,13 +12,14 @@ import {
 } from "react-router";
 import { sessionApi } from "@/api/client-endpoints";
 import { AdminIcon } from "@/components/admin/icons";
-import { FullScreenLoader, PageSkeleton } from "@/components/admin/loading";
+import { FullScreenLoader } from "@/components/admin/loading";
 import { PreferenceSwitchers } from "@/components/admin/switchers";
 import { toastApiError } from "@/components/admin/toast";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { useSession } from "@/hooks/use-session";
 import { cn } from "@/lib/cn";
+import { useTheme } from "./theme-provider";
 import { AppErrorBoundary } from "./error-boundary";
 
 const navGroups = [
@@ -55,8 +56,10 @@ const navGroups = [
 
 export function AdminLayout() {
   const { t } = useTranslation();
+  const { icon } = useTheme();
   const location = useLocation();
   const matches = useMatches();
+  const nav = useRef<HTMLElement>(null);
   const navigationType = useNavigationType();
   const reducedMotion = useReducedMotion();
   const queryClient = useQueryClient();
@@ -73,6 +76,12 @@ export function AdminLayout() {
       ? `${t(titleKey)} - ${t("common.appName")}`
       : t("common.appName");
   }, [titleKey, t]);
+
+  useEffect(() => {
+    if (!session.data?.authenticated) return;
+    const selected = nav.current?.querySelector('[aria-current="page"]');
+    selected?.scrollIntoView({ block: "nearest" });
+  }, [location.pathname, session.data?.authenticated]);
 
   useEffect(() => {
     if (navigationType !== "POP") window.scrollTo({ top: 0 });
@@ -116,15 +125,15 @@ export function AdminLayout() {
     <div className="admin-shell">
       <aside className="admin-sidebar">
         <div className="flex h-full flex-col px-3 py-4">
-          <div className="min-w-0 px-3 pb-6">
-            <div className="text-lg font-semibold leading-5 text-foreground">
-              {t("common.appName")}
-            </div>
-            <div className="mt-1 truncate text-xs text-muted-foreground/70">
-              {session.data.version}
+          <div className="brand-lockup flex items-center gap-3 px-3">
+            <img className="size-10 rounded-lg" src={icon} alt="" />
+            <div className="min-w-0">
+              <div className="text-lg font-semibold tracking-tight">{t("common.appName")}</div>
+              <div className="truncate text-xs text-muted-foreground">{session.data.version}</div>
             </div>
           </div>
           <nav
+            ref={nav}
             className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto"
             aria-label={t("nav.label")}
           >
@@ -137,7 +146,7 @@ export function AdminLayout() {
                   )}
                 >
                   {group.key ? (
-                    <p className="px-3 pb-1.5 text-[11px] font-medium tracking-wide text-muted-foreground/60">
+                    <p className="px-3 pb-1.5 text-xs font-medium tracking-wide text-muted-foreground">
                       {t(`nav.groups.${group.key}`)}
                     </p>
                   ) : null}
@@ -150,18 +159,27 @@ export function AdminLayout() {
                           title={t(`nav.${item.key}`)}
                           className={({ isActive }) =>
                             cn(
-                              "group relative flex h-10 w-full items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35",
+                              "group relative isolate flex h-10 w-full items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35",
                               isActive
-                                ? "bg-primary/12 text-primary before:absolute before:-left-3 before:h-6 before:w-1 before:rounded-r-full before:bg-primary"
-                                : "text-foreground/60 hover:bg-primary/10 hover:text-primary",
+                                ? "text-primary"
+                                : "text-foreground/75 hover:bg-primary/10 hover:text-primary",
                             )
                           }
                         >
-                          <AdminIcon
-                            name={item.key === "personas" ? "persona" : item.key}
-                            className="size-[18px]"
-                          />
-                          <span>{t(`nav.${item.key}`)}</span>
+                          {({ isActive }) => (
+                            <>
+                              {isActive && (
+                                <motion.i
+                                  aria-hidden="true"
+                                  layoutId={reducedMotion ? undefined : "sidebar-selection"}
+                                  className="absolute inset-0 -z-10 rounded-xl bg-primary/10"
+                                  transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                                />
+                              )}
+                              <AdminIcon name={item.key === "personas" ? "persona" : item.key} className="size-[18px]" />
+                              <span>{t(`nav.${item.key}`)}</span>
+                            </>
+                          )}
                         </NavLink>
                       </li>
                     ))}
@@ -198,9 +216,7 @@ export function AdminLayout() {
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: reducedMotion ? 0 : 0.15, ease: "easeOut" }}
             >
-              <Suspense fallback={<PageSkeleton />}>
-                <Outlet />
-              </Suspense>
+              <Outlet />
             </motion.div>
           </AppErrorBoundary>
         </main>

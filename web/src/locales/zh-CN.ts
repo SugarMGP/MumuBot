@@ -224,6 +224,8 @@ const zhCN = {
     },
   },
   login: {
+    showKey: "显示密钥",
+    hideKey: "隐藏密钥",
     title: "管理后台",
     subtitle: "输入管理员密钥登录。",
     adminKey: "管理员密钥",
@@ -235,6 +237,9 @@ const zhCN = {
     disabledBody: "尚未配置管理员密钥，管理后台暂时不可用。",
   },
   dashboard: {
+    upcoming: "接下来",
+    openLife: "查看生活",
+    allStatus: "系统详情",
     title: "首页",
     subtitle: "查看机器人运行状态与记忆概况。",
     metrics: {
@@ -265,6 +270,7 @@ const zhCN = {
     emptyReason: "-",
   },
   memories: {
+    clearFilters: "清除筛选",
     labels: "标签（每行一个）",
     edit: "编辑记忆", editHint: "最多 12 个标签，每个 64 字以内。黑话和接话方式需要触发词，正文最多 8000 字。", content: "记忆正文",
     pin: "置顶", unpin: "取消置顶", saved: "记忆已更新", reload: "重新读取", discard: "放弃修改",
@@ -400,6 +406,8 @@ const zhCN = {
     knowledge: "记忆",
   },
   contacts: {
+    search: "搜索群名、好友或号码",
+    noMatch: "没有匹配的会话",
     batchBlock: "批量拉黑",
     batchRestore: "批量恢复",
     selectAll: "全选{{kind}}",
@@ -437,6 +445,8 @@ const zhCN = {
     idLabel: "QQ {{id}}",
   },
   stickers: {
+    previous: "上一张",
+    next: "下一张",
     title: "表情包管理",
     subtitle: "查看和管理机器人用于回复的自定义表情资源。",
     searchPlaceholder: "搜索描述、文件名或哈希…",
@@ -458,6 +468,7 @@ const zhCN = {
     noDescription: "暂无描述",
   },
   personas: {
+    cloneToEdit: "复制并编辑",
     identity: {
       title: "角色与主人",
       description: "角色名和主人对所有预设生效，切换预设不会改变它们。",

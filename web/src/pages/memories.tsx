@@ -158,7 +158,7 @@ export default function MemoriesPage() {
                     {item.pinned ? (
                       <Badge>{t("memories.pinned")}</Badge>
                     ) : (
-                      <span className="text-xs text-muted-foreground/60">
+                      <span className="text-xs text-muted-foreground">
                         {t("memories.notPinned")}
                       </span>
                     )}
@@ -188,12 +188,14 @@ export default function MemoriesPage() {
 function MemoryFilters({ filters, types }: { filters: FilterState; types: Record<string, string[]> }) {
   const { t } = useTranslation();
   const { update } = useQueryParams();
-  const [drafts, setDrafts] = useState(filters);
+  const [draft, setDraft] = useState<FilterState | null>(null);
+  const drafts = draft ?? filters;
   const availableTypes = drafts.subjectType
     ? types[drafts.subjectType] ?? []
     : [...new Set(Object.values(types).flat())];
   const submitFilters = (event: React.FormEvent) => {
     event.preventDefault();
+    setDraft(null);
     update(
       {
         subject_type: drafts.subjectType,
@@ -207,12 +209,12 @@ function MemoryFilters({ filters, types }: { filters: FilterState; types: Record
   };
 
   return (
-    <form className="flex flex-wrap items-end gap-3" onSubmit={submitFilters}>
+    <form autoComplete="off" className="flex flex-wrap items-end gap-3" onSubmit={submitFilters}>
       <Field label={t("memories.filters.subjectType")} className="w-40">
         <NativeSelect
           value={drafts.subjectType}
           onChange={(event) =>
-            setDrafts((value) => ({ ...value, subjectType: event.target.value, subjectTarget: "", memoryType: "" }))
+            setDraft({ ...drafts, subjectType: event.target.value, subjectTarget: "", memoryType: "" })
           }
           aria-label={t("memories.filters.subjectType")}
         >
@@ -229,10 +231,10 @@ function MemoryFilters({ filters, types }: { filters: FilterState; types: Record
           value={drafts.subjectTarget}
           placeholder={t("memories.filters.subjectTargetPlaceholder")}
           onChange={(event) =>
-            setDrafts((value) => ({
-              ...value,
+            setDraft({
+              ...drafts,
               subjectTarget: event.target.value,
-            }))
+            })
           }
         />
       </Field>
@@ -240,7 +242,7 @@ function MemoryFilters({ filters, types }: { filters: FilterState; types: Record
         <NativeSelect
           value={drafts.memoryType}
           onChange={(event) =>
-            setDrafts((value) => ({ ...value, memoryType: event.target.value }))
+            setDraft({ ...drafts, memoryType: event.target.value })
           }
           aria-label={t("memories.filters.memoryType")}
         >
@@ -256,7 +258,7 @@ function MemoryFilters({ filters, types }: { filters: FilterState; types: Record
         <NativeSelect
           value={drafts.status}
           onChange={(event) =>
-            setDrafts((value) => ({ ...value, status: event.target.value }))
+            setDraft({ ...drafts, status: event.target.value })
           }
           aria-label={t("memories.filters.status")}
         >
@@ -274,10 +276,16 @@ function MemoryFilters({ filters, types }: { filters: FilterState; types: Record
           value={drafts.keyword}
           placeholder={t("memories.filters.keywordPlaceholder")}
           onChange={(event) =>
-            setDrafts((value) => ({ ...value, keyword: event.target.value }))
+            setDraft({ ...drafts, keyword: event.target.value })
           }
         />
       </Field>
+      {Object.values(filters).some(Boolean) && (
+        <Button type="button" variant="ghost" onClick={() => {
+          setDraft(null);
+          update({ subject_type: undefined, subject_target: undefined, memory_type: undefined, status: undefined, keyword: undefined }, { resetPage: true });
+        }}>{t("memories.clearFilters")}</Button>
+      )}
       <Button type="submit">
         {t("common.filter")}
       </Button>

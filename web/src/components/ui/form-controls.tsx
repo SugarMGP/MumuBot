@@ -1,13 +1,12 @@
 import * as CheckboxPrimitive from "@radix-ui/react-checkbox";
 import * as LabelPrimitive from "@radix-ui/react-label";
 import * as SwitchPrimitive from "@radix-ui/react-switch";
-import { ChevronDown } from "lucide-react";
 import { AdminIcon } from "@/components/admin/icons";
 import * as React from "react";
 import { cn } from "@/lib/cn";
 
 export const inputClass =
-  "h-9 w-full rounded-lg border border-input bg-card px-3 text-sm text-foreground shadow-none transition-colors placeholder:text-muted-foreground/60 hover:border-primary/40 focus-visible:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/25 disabled:cursor-not-allowed disabled:opacity-50";
+  "h-9 w-full rounded-lg border border-input bg-card px-3 text-sm text-foreground shadow-none transition-colors placeholder:text-muted-foreground hover:border-primary/40 focus-visible:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/25 disabled:cursor-not-allowed disabled:opacity-50";
 
 export function Input({
   className,
@@ -19,7 +18,7 @@ export function Input({
 export function Textarea({
   className,
   ...props
-}: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
+}: React.ComponentPropsWithRef<"textarea">) {
   return (
     <textarea
       className={cn(
@@ -61,7 +60,7 @@ export function NativeSelect({
       >
         {children}
       </select>
-      <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+      <AdminIcon name="chevron-down" className="pointer-events-none absolute right-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
     </div>
   );
 }
@@ -124,7 +123,7 @@ export function Field({
         {children}
       </label>
       {hint ? (
-        <p className="admin-caption-text text-muted-foreground/75">{hint}</p>
+        <p className="admin-caption-text text-muted-foreground">{hint}</p>
       ) : null}
       {error ? (
         <p className="admin-caption-text text-destructive">{error}</p>

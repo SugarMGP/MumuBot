@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { stickerApi } from "@/api/client-endpoints";
 import type { Sticker } from "@/api/types";
+import { AdminIcon } from "@/components/admin/icons";
 import { ConfirmDialog } from "@/components/admin/confirm-dialog";
 import { EmptyState, FilterPanel } from "@/components/admin/list";
 import { PageHeader } from "@/components/admin/page-header";
@@ -44,7 +45,7 @@ function StickerImage({
   return (
     <button
       type="button"
-      className="h-full w-full"
+      className="sticker-image h-full w-full"
       onClick={onOpen}
       aria-label={alt}
     >
@@ -114,6 +115,11 @@ export default function StickersPage() {
     observer.observe(grid);
     return () => observer.disconnect();
   }, [pageSize, update, query.data?.items.length]);
+
+  const items = query.data?.items ?? [];
+  const index = items.findIndex((item) => item.id === preview?.id);
+  const previous = items[index - 1];
+  const next = index >= 0 ? items[index + 1] : undefined;
 
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
@@ -222,10 +228,14 @@ export default function StickersPage() {
         open={preview !== null}
         onOpenChange={(open) => !open && setPreview(null)}
       >
-        <DialogContent className="max-w-4xl">
+        <DialogContent className="max-w-4xl" onKeyDown={(event) => {
+          if (event.altKey || event.metaKey || event.ctrlKey) return;
+          if (event.key === "ArrowLeft" && previous) setPreview(previous);
+          if (event.key === "ArrowRight" && next) setPreview(next);
+        }}>
           <DialogHeader>
             <DialogTitle>{t("stickers.previewTitle")}</DialogTitle>
-            <DialogDescription>
+            <DialogDescription aria-live="polite">
               {preview?.description || t("stickers.noDescription")}
             </DialogDescription>
           </DialogHeader>
@@ -261,6 +271,15 @@ export default function StickersPage() {
             </div>
           ) : null}
           <DialogFooter>
+            <div className="mr-auto flex items-center gap-2">
+              <Button variant="outline" size="icon-sm" disabled={!previous} aria-label={t("stickers.previous")} onClick={() => previous && setPreview(previous)}>
+                <AdminIcon name="chevron-left" />
+              </Button>
+              {index >= 0 && <span className="admin-number text-xs">{index + 1} / {items.length}</span>}
+              <Button variant="outline" size="icon-sm" disabled={!next} aria-label={t("stickers.next")} onClick={() => next && setPreview(next)}>
+                <AdminIcon name="chevron-right" />
+              </Button>
+            </div>
             <Button variant="outline" onClick={() => setPreview(null)}>
               {t("common.close")}
             </Button>

@@ -1,7 +1,7 @@
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import * as React from "react";
+import { AdminIcon } from "@/components/admin/icons";
 import { cn } from "@/lib/cn";
 
 export const Dialog = DialogPrimitive.Root;
@@ -16,6 +16,7 @@ export function DialogContent({
   variant?: "center" | "sheet";
 }) {
   const { t } = useTranslation();
+  const opener = React.useRef<HTMLElement | null>(null);
   return (
     <DialogPrimitive.Portal>
       <DialogPrimitive.Overlay
@@ -26,9 +27,19 @@ export function DialogContent({
         data-slot="dialog-content"
         data-variant={variant}
         className={cn(
-          "fixed left-1/2 top-1/2 z-50 w-full max-w-xl -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-card p-6 text-card-foreground shadow-xl outline-none",
+          "fixed left-1/2 top-1/2 z-50 w-full max-w-xl -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-card admin-card-pad text-card-foreground shadow-xl outline-none",
+          variant === "center" && "max-h-[calc(100dvh-3rem)] overflow-y-auto",
           className,
         )}
+        onOpenAutoFocus={() => {
+          // 由状态打开的弹窗没有 Radix Trigger，需要记住原焦点
+          opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        }}
+        onCloseAutoFocus={(event) => {
+          if (!opener.current?.isConnected) return;
+          event.preventDefault();
+          opener.current.focus();
+        }}
         {...props}
       >
         {children}
@@ -36,7 +47,7 @@ export function DialogContent({
           className="absolute right-4 top-4 inline-flex size-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
           aria-label={t("common.close")}
         >
-          <X className="size-4" />
+          <AdminIcon name="x" className="size-4" />
         </DialogPrimitive.Close>
       </DialogPrimitive.Content>
     </DialogPrimitive.Portal>

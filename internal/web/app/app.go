@@ -85,7 +85,6 @@ func (a *App) routes() http.Handler {
 	r.Use(a.sameOriginWrite)
 
 	r.Get("/health", a.handleHealth)
-	r.Get("/favicon.svg", a.handleFavicon)
 	r.Handle("/assets/*", http.StripPrefix("/assets/", assets.Handler()))
 
 	r.Route("/api/v1", func(api chi.Router) {
@@ -172,17 +171,6 @@ func (a *App) handleRoot(w http.ResponseWriter, r *http.Request) {
 func (a *App) handleHealth(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	_, _ = w.Write([]byte(fmt.Sprintf(`{"status":"ok","name":"mumu-bot","time":%q}`, time.Now().Format(time.RFC3339))))
-}
-
-func (a *App) handleFavicon(w http.ResponseWriter, r *http.Request) {
-	favicon, err := assets.Open("favicon.svg")
-	if err != nil {
-		http.NotFound(w, r)
-		return
-	}
-	w.Header().Set("Content-Type", "image/svg+xml")
-	w.Header().Set("Cache-Control", "public, max-age=3600")
-	_, _ = w.Write(favicon)
 }
 
 func (a *App) handleSPA(w http.ResponseWriter, r *http.Request) {

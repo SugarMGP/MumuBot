@@ -7,6 +7,8 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import dayIcon from "@/assets/bot-day.png";
+import nightIcon from "@/assets/bot-night.png";
 
 export type ThemeMode = "light" | "dark" | "system";
 export type ResolvedTheme = "light" | "dark";
@@ -16,6 +18,7 @@ const storageKey = "mumu.theme";
 interface ThemeContextValue {
   mode: ThemeMode;
   resolved: ResolvedTheme;
+  icon: string;
   setMode: (mode: ThemeMode) => void;
 }
 
@@ -34,10 +37,11 @@ function readStoredMode(): ThemeMode {
     : "system";
 }
 
-function applyTheme(theme: ResolvedTheme) {
+function applyTheme(theme: ResolvedTheme, icon: string) {
   const root = document.documentElement;
   root.classList.toggle("dark", theme === "dark");
   root.style.colorScheme = theme;
+  document.querySelector<HTMLLinkElement>('link[rel="icon"]')!.href = icon;
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
@@ -53,9 +57,10 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   const resolved: ResolvedTheme = mode === "system" ? system : mode;
 
+  const icon = resolved === "dark" ? nightIcon : dayIcon;
   useEffect(() => {
-    applyTheme(resolved);
-  }, [resolved]);
+    applyTheme(resolved, icon);
+  }, [resolved, icon]);
 
   const setMode = useCallback((next: ThemeMode) => {
     localStorage.setItem(storageKey, next);
@@ -63,8 +68,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ mode, resolved, setMode }),
-    [mode, resolved, setMode],
+    () => ({ mode, resolved, icon, setMode }),
+    [mode, resolved, icon, setMode],
   );
 
   return (

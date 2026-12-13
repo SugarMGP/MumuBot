@@ -17,7 +17,7 @@ func fileSystem() fs.FS {
 	return sub
 }
 
-// Open 读取构建产物中的单个文件，供 SPA 外壳与站点图标使用
+// Open 读取构建产物中的单个文件，供 SPA 外壳使用
 func Open(name string) ([]byte, error) {
 	return fs.ReadFile(fileSystem(), name)
 }

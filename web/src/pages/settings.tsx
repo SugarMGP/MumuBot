@@ -109,7 +109,7 @@ function SaveButtons({
 }) {
   const { t } = useTranslation();
   return (
-    <div className="flex items-center gap-2 border-t border-border pt-4">
+    <div className="admin-save-bar flex items-center gap-2">
       <Button onClick={onSave} disabled={busy || disabled}>
         {busy ? <Spinner /> : null}
         {t("settings.save")}
@@ -406,7 +406,7 @@ export default function SettingsPage() {
       ) : null}
 
       <nav
-        className="flex flex-wrap gap-1 rounded-xl border border-border bg-card p-1.5"
+        className="admin-sections rounded-xl border border-border bg-card p-1.5"
         aria-label={t("settings.sectionNav")}
       >
         {sectionOrder.map((section) => (
@@ -414,6 +414,7 @@ export default function SettingsPage() {
             key={section}
             type="button"
             aria-current={activeSection === section ? "page" : undefined}
+            data-dirty={(section === "chat" && rulesDirty) || !sameSection(config[section], savedConfigRef.current?.[section]) || undefined}
             onClick={() => setActiveSection(section)}
             className={
               activeSection === section
@@ -941,7 +942,7 @@ export default function SettingsPage() {
                 history: config.retention.history_days,
               })}
             </p>
-            <p className="admin-caption-text text-muted-foreground/75">
+            <p className="admin-caption-text text-muted-foreground">
               {t("settings.retention.maxPreview", {
                 days: forgettingDays(
                   config.retention.max_half_life_days,

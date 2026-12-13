@@ -15,7 +15,7 @@ function Toasts() {
   return (
     <Toaster
       theme={resolved}
-      position="top-right"
+      position="bottom-right"
       richColors
       closeButton
       offset={24}

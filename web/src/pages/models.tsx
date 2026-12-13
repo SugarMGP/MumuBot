@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { modelApi } from "@/api/client-endpoints";
 import type { ModelProfile, ModelSelection, ModelProvider, ThinkingLevel, ThinkingMode } from "@/api/types";
+import { AdminIcon } from "@/components/admin/icons";
 import { ConfirmDialog } from "@/components/admin/confirm-dialog";
 import { PageHeader } from "@/components/admin/page-header";
 import { PageSkeleton } from "@/components/admin/loading";
@@ -305,7 +306,7 @@ export default function ModelsPage() {
                   <TableCell className="text-xs">
                     <p>{profile.model_name}</p>
                     <p className="mt-0.5 text-muted-foreground">{enumLabel(t, "modelProvider", profile.provider)}</p>
-                    <p className="mt-0.5 break-all text-muted-foreground">
+                    <p className="mt-0.5 max-w-[clamp(7rem,14vw,17rem)] truncate text-muted-foreground" title={profile.base_url}>
                       {profile.base_url}
                     </p>
                   </TableCell>
@@ -331,7 +332,7 @@ export default function ModelsPage() {
                     </div>
                   </TableCell>
                   <TableCell className="text-right">
-                    <div className="inline-flex flex-wrap justify-end gap-1">
+                    <div className="inline-flex items-center justify-end gap-1">
                       <Button
                         variant="ghost"
                         size="xs"
@@ -354,10 +355,12 @@ export default function ModelsPage() {
                         variant="ghost"
                         size="xs"
                         className="text-destructive hover:bg-destructive/10"
+                        title={t("models.delete")}
+                        aria-label={`${t("models.delete")} · ${profile.name}`}
                         disabled={Object.values({ qq: query.data.selection.qq, life: query.data.selection.life, worker: query.data.selection.worker }).includes(profile.id) || selectModel.isPending}
                         onClick={() => setDeleting(profile)}
                       >
-                        {t("models.delete")}
+                        <AdminIcon name="delete" />
                       </Button>
                     </div>
                   </TableCell>

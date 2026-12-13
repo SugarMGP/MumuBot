@@ -15,6 +15,12 @@ import {
   CircleX,
   Cpu,
   Database,
+  Eye,
+  EyeOff,
+  CalendarDays,
+  Sparkles,
+  Moon,
+  Trash2,
   Gauge,
   Heart,
   LayoutDashboard,
@@ -43,6 +49,12 @@ import {
 } from "lucide-react";
 
 const icons: Record<string, LucideIcon> = {
+  eye: Eye,
+  "eye-off": EyeOff,
+  calendar: CalendarDays,
+  sparkle: Sparkles,
+  moon: Moon,
+  delete: Trash2,
   overview: LayoutDashboard,
   life: SunMoon,
   diaries: NotebookPen,

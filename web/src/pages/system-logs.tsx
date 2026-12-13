@@ -1,3 +1,4 @@
+import { useReducedMotion } from "motion/react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { systemApi } from "@/api/client-endpoints";
@@ -47,6 +48,7 @@ export default function SystemLogsPage() {
   const stream = useLogStream(keyword, level);
   const containerRef = useRef<HTMLDivElement>(null);
   const followRef = useRef(true);
+  const reducedMotion = useReducedMotion();
   const [paused, setPaused] = useState(false);
   const anchorRef = useRef<{ seq: number; offset: number } | null>(null);
 
@@ -103,7 +105,7 @@ export default function SystemLogsPage() {
     if (!container) return;
     followRef.current = true;
     setPaused(false);
-    container.scrollTo({ top: container.scrollHeight, behavior: "smooth" });
+    container.scrollTo({ top: container.scrollHeight, behavior: reducedMotion ? "instant" : "smooth" });
   };
 
   return (
@@ -112,7 +114,6 @@ export default function SystemLogsPage() {
         <PageHeader
           title={t("system.title")}
           subtitle={t("system.subtitle")}
-          tag={t("system.tabs.logs")}
         />
         <SystemTabs />
       </div>

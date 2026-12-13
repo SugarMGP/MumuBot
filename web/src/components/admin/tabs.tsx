@@ -17,10 +17,10 @@ function TabLink({
       end={end}
       className={({ isActive }) =>
         cn(
-          "px-3 py-1.5 text-sm font-medium transition-colors",
+          "rounded-lg px-3 py-1.5 text-sm font-medium transition-colors",
           isActive
-            ? "bg-primary text-primary-foreground"
-            : "bg-card text-muted-foreground hover:bg-muted hover:text-foreground",
+            ? "bg-card text-primary shadow-sm"
+            : "text-muted-foreground hover:bg-card hover:text-foreground",
         )
       }
     >
@@ -33,7 +33,7 @@ export function SettingsTabs() {
   const { t } = useTranslation();
   return (
     <nav
-      className="inline-flex shrink-0 overflow-hidden rounded-lg border border-border"
+      className="inline-flex shrink-0 gap-1 rounded-xl border border-border bg-muted p-1"
       aria-label={t("settings.title")}
     >
       <TabLink to="/admin/settings" label={t("settings.tabs.general")} end />
@@ -47,7 +47,7 @@ export function SystemTabs() {
   const { t } = useTranslation();
   return (
     <nav
-      className="inline-flex shrink-0 overflow-hidden rounded-lg border border-border"
+      className="inline-flex shrink-0 gap-1 rounded-xl border border-border bg-muted p-1"
       aria-label={t("system.title")}
     >
       <TabLink to="/admin/system" label={t("system.tabs.status")} end />

@@ -178,7 +178,7 @@ export default function MembersPage() {
                       <strong>{member.knowledge_count}</strong>
                       <span aria-hidden="true">→</span>
                     </Link>
-                    <span className="text-right text-xs text-muted-foreground/60">
+                    <span className="text-right text-xs text-muted-foreground">
                       {formatDateTime(member.updated_at)}
                     </span>
                   </section>

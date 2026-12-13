@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { AdminIcon } from "./icons";
 
 export function Pagination({
   page,
@@ -24,7 +24,7 @@ export function Pagination({
       <div>
         {t("common.page", { page, start, end, total })}
       </div>
-      <div className="flex items-center gap-1">
+      {(hasPrev || hasNext) && <div className="flex items-center gap-1">
         <Button
           variant="ghost"
           size="icon-sm"
@@ -33,7 +33,7 @@ export function Pagination({
           onClick={() => onPage(page - 1)}
           aria-label={t("common.prevPage")}
         >
-          <ChevronLeft />
+          <AdminIcon name="chevron-left" />
         </Button>
         <span className="inline-flex h-8 min-w-8 items-center justify-center rounded-lg bg-primary px-2 text-xs font-semibold text-primary-foreground">
           {page}
@@ -46,9 +46,9 @@ export function Pagination({
           onClick={() => onPage(page + 1)}
           aria-label={t("common.nextPage")}
         >
-          <ChevronRight />
+          <AdminIcon name="chevron-right" />
         </Button>
-      </div>
+      </div>}
     </div>
   );
 }

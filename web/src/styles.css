@@ -8,7 +8,7 @@
 
   /* 流式排版与间距：1000px 横屏取紧凑值，1600px 起回到设计值 */
   --spacing: clamp(0.229rem, 0.185rem + 0.07vw, 0.25rem);
-  --text-xs: clamp(0.6875rem, 0.576rem + 0.174vw, 0.75rem);
+  --text-xs: 0.75rem;
   --text-sm: clamp(0.8125rem, 0.701rem + 0.174vw, 0.875rem);
   --text-base: clamp(0.9375rem, 0.826rem + 0.174vw, 1rem);
   --text-lg: clamp(1.0625rem, 0.951rem + 0.174vw, 1.125rem);
@@ -57,32 +57,36 @@
   --admin-motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --admin-motion-quick: 150ms;
   --admin-motion-panel: 200ms;
+  --cover-start: #fff3f6;
+  --cover-end: #f0edff;
+  --cover-dots: #c35c8426;
+  --paper: #fffcfa;
 
-  --background: #f8f9fc;
+  --background: #fbfafc;
   --foreground: #20212d;
   --card: #ffffff;
   --card-foreground: #20212d;
   --popover: #ffffff;
   --popover-foreground: #20212d;
-  --primary: #e85d75;
+  --primary: #bd365c;
   --primary-foreground: #ffffff;
-  --secondary: #159a8c;
+  --secondary: #08766e;
   --secondary-foreground: #ffffff;
   --muted: #f7f8fb;
-  --muted-foreground: #6f7080;
-  --accent: #8b7bc7;
+  --muted-foreground: #656576;
+  --accent: #7353ac;
   --accent-foreground: #ffffff;
-  --destructive: #d95757;
+  --destructive: #bd3645;
   --destructive-foreground: #ffffff;
-  --success: #159a8c;
+  --success: #08766e;
   --success-foreground: #ffffff;
-  --warning: #d59a22;
-  --warning-foreground: #332300;
-  --info: #5b87d8;
+  --warning: #915a0d;
+  --warning-foreground: #ffffff;
+  --info: #365eaa;
   --info-foreground: #ffffff;
-  --border: #dce1ea;
-  --input: #dce1ea;
-  --ring: #e85d75;
+  --border: #e6e3ec;
+  --input: #e6e3ec;
+  --ring: #bd365c;
 
   --card-shadow: 0 1px 2px rgb(32 33 45 / 0.05), 0 8px 24px rgb(32 33 45 / 0.055);
   --card-shadow-hover: 0 12px 28px rgb(61 48 74 / 0.11);
@@ -124,13 +128,17 @@
   --admin-title-size: clamp(1.5rem, 1.056rem + 0.694vw, 1.75rem);
   --admin-section-title-size: clamp(1.0625rem, 0.951rem + 0.174vw, 1.125rem);
   --admin-body-size: clamp(0.8125rem, 0.701rem + 0.174vw, 0.875rem);
-  --admin-caption-size: clamp(0.6875rem, 0.576rem + 0.174vw, 0.75rem);
+  --admin-caption-size: 0.75rem;
   --admin-card-gap: 1rem;
   --admin-form-gap: 1rem;
   --admin-card-pad-tile: 0.75rem;
 }
 
 .dark {
+  --cover-start: #30212d;
+  --cover-end: #28253a;
+  --cover-dots: #f6a0bd21;
+  --paper: #211f28;
   --background: #141419;
   --foreground: #ececf2;
   --card: #1d1d25;
@@ -157,7 +165,7 @@
   --input: #3a3a46;
   --ring: #ef7288;
 
-  --card-shadow: 0 1px 2px rgb(0 0 0 / 0.45), 0 8px 24px rgb(0 0 0 / 0.4);
+  --card-shadow: 0 1px 2px rgb(0 0 0 / 0.45), 0 8px 24px rgb(0 0 0 / 0.18);
   --card-shadow-hover: 0 12px 28px rgb(0 0 0 / 0.5);
   --login-shadow: 0 1px 2px rgb(0 0 0 / 0.45), 0 8px 24px rgb(0 0 0 / 0.4), 0 26px 64px rgb(239 114 136 / 0.18);
 
@@ -202,15 +210,15 @@
   body {
     min-height: 100vh;
     background:
-      radial-gradient(1100px 520px at 50% 16%, rgb(232 93 117 / 0.09), transparent 66%),
-      linear-gradient(180deg, #f8f9fc 0%, #fdfbfc 60%, #fbf3f6 100%);
+      radial-gradient(1100px 520px at 50% 16%, rgb(232 93 117 / 0.055), transparent 66%),
+      linear-gradient(180deg, #fbfafc 0%, #fdfbfc 60%, #fbf3f6 100%);
     background-attachment: fixed;
     color: var(--foreground);
   }
 
   .dark body {
     background:
-      radial-gradient(1100px 520px at 50% 16%, rgb(239 114 136 / 0.11), transparent 66%),
+      radial-gradient(1100px 520px at 50% 16%, rgb(239 114 136 / 0.06), transparent 66%),
       linear-gradient(180deg, #121216 0%, #15151b 60%, #1a1217 100%);
   }
 
@@ -245,7 +253,7 @@
   .admin-shell {
     display: grid;
     min-height: 100vh;
-    grid-template-columns: clamp(212px, 9vw + 104px, 244px) minmax(0, 1fr);
+    grid-template-columns: clamp(180px, 13vw + 50px, 244px) minmax(0, 1fr);
   }
 
   .admin-sidebar {
@@ -355,8 +363,8 @@
   }
 
   .admin-prose {
-    font-size: var(--admin-body-size);
-    line-height: 1.8;
+    font-size: clamp(0.9375rem, 1.1vw, 1rem);
+    line-height: 1.85;
     color: var(--foreground);
   }
 
@@ -379,6 +387,129 @@
     box-shadow: var(--login-shadow);
   }
 
+  .admin-button {
+    transition: background-color var(--admin-motion-quick), color var(--admin-motion-quick),
+      box-shadow var(--admin-motion-quick), scale 100ms var(--admin-motion-ease);
+  }
+
+  .admin-button:active:not(:disabled) { scale: .975; }
+  .brand-lockup { padding-block: .4rem 1.6rem; }
+  .admin-sidebar nav { scrollbar-width: thin; }
+  .admin-sidebar nav a[aria-current] { font-weight: 600; }
+  .admin-sidebar nav a[aria-current]::before {
+    content: "";
+    position: absolute;
+    right: 12px;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+
+  @media (max-height: 805px) {
+    .brand-lockup { padding-block: 0 .85rem; }
+    .admin-sidebar nav a { height: clamp(30px, 4.65vh, 37px); }
+    .admin-sidebar nav > div > div:not(:first-child) { padding-top: 6px; }
+    .admin-sidebar nav > div > div:not(:last-child) { margin-bottom: 6px; }
+    .admin-sidebar nav p { padding-bottom: 2px; }
+  }
+
+  .login-spread {
+    display: grid;
+    grid-template-columns: 1.05fr 1fr;
+    width: min(91vw, 920px);
+  }
+  .login-content { align-self: center; padding: clamp(36px, 4vw, 56px); }
+  .profile-cover, .life-current {
+    background-image: linear-gradient(110deg, var(--cover-start), var(--card) 48%, var(--cover-end));
+  }
+  .profile-cover {
+    display: grid;
+    align-items: center;
+    position: relative;
+    overflow: hidden;
+    min-height: clamp(190px, 16vw, 280px);
+    isolation: isolate;
+  }
+  .cover-scene {
+    position: absolute;
+    right: 0;
+    z-index: -1;
+    height: 100%;
+    width: min(54%, clamp(390px, 32vw, 560px));
+    object-fit: cover;
+    object-position: 55% 25%;
+    mask-image: linear-gradient(to right, transparent, black 34%);
+  }
+  .cover-copy { width: 54%; padding: clamp(22px, 2.5vw, 40px); }
+  .profile-cover::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: radial-gradient(var(--cover-dots) 1px, transparent 1.5px) 0 0 / 14px 14px;
+    mask-image: linear-gradient(110deg, transparent 39%, black 70%);
+  }
+  .meter-fill { transition: width 420ms var(--admin-motion-ease); }
+  .overview-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.8fr) minmax(270px, 1fr);
+    gap: var(--admin-card-gap);
+    align-items: start;
+  }
+  .metric-link, .admin-record-card {
+    transition: translate var(--admin-motion-panel) var(--admin-motion-ease),
+      border-color var(--admin-motion-panel), box-shadow var(--admin-motion-panel);
+  }
+  .metric-link:is(:hover, :focus-visible), a.admin-record-card:is(:hover, :focus-visible) {
+    translate: 0 -2px;
+    border-color: color-mix(in srgb, var(--primary) 30%, var(--border));
+    box-shadow: var(--card-shadow-hover);
+  }
+  .identity-strip {
+    flex-direction: row;
+    align-items: center;
+    gap: var(--admin-page-gap);
+    flex-wrap: wrap;
+  }
+  button[data-dirty]::after {
+    position: absolute;
+    content: "";
+    top: 4px;
+    right: 2px;
+    width: 6px;
+    height: 6px;
+    background: var(--primary);
+    border-radius: 50%;
+  }
+  .diary-paper {
+    background: linear-gradient(90deg, var(--cover-start), var(--paper) 12px);
+    overflow-wrap: anywhere;
+    min-height: 390px;
+  }
+  .diary-paper > .admin-card-stack { padding-inline: clamp(20px, 3vw, 48px); }
+  .diary-paper > .admin-card-stack > :first-child { flex-wrap: wrap; }
+  .diary-entry { padding-block: 4px 12px; }
+  .admin-prose img { max-width: 100%; height: auto; border-radius: var(--admin-inner-radius); }
+  .admin-save-bar {
+    position: sticky;
+    bottom: 0;
+    z-index: 4;
+    padding-block: 12px;
+    background: var(--card);
+    border-top: 1px solid var(--border);
+  }
+  .admin-sections {
+    display: flex;
+    gap: 4px;
+    overflow-x: auto;
+    white-space: nowrap;
+    scrollbar-width: thin;
+  }
+  .admin-sections > button { flex-shrink: 0; }
+  @media (max-width: 1160px) {
+    .admin-sections > button { padding-inline: 8px; font-size: var(--admin-caption-size); }
+  }
   .admin-record-card {
     position: relative;
     overflow: hidden;
@@ -762,7 +893,19 @@
   }
 }
 
-/* C7：只给共用弹层和页内选中标记补短动效，不给数据卡整块上浮 */
+@keyframes reveal-content {
+  from { opacity: 0; transform: translateY(3px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  details[open] > :not(summary), .diary-entry, .login-spread {
+    animation: reveal-content var(--admin-motion-panel) var(--admin-motion-ease);
+  }
+  .sticker-image img { transition: scale var(--admin-motion-panel) var(--admin-motion-ease); }
+  .sticker-image:is(:hover, :focus-visible) img { scale: 1.035; }
+}
+
 @keyframes admin-dialog-overlay-in {
   from { opacity: 0; }
   to { opacity: 1; }
@@ -826,6 +969,11 @@
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+
+  .metric-link:is(:hover, :focus-visible), a.admin-record-card:is(:hover, :focus-visible), .admin-button:active:not(:disabled) {
+    scale: none;
+    translate: none;
   }
 
   .admin-sidebar nav a:hover > svg,

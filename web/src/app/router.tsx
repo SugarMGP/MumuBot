@@ -1,5 +1,5 @@
 import { Suspense, lazy } from "react";
-import { FullScreenLoader } from "@/components/admin/loading";
+import { FullScreenLoader, PageSkeleton } from "@/components/admin/loading";
 import { useTranslation } from "react-i18next";
 import { createBrowserRouter, Navigate, useRouteError } from "react-router";
 import { Button } from "@/components/ui/button";
@@ -44,13 +44,13 @@ function RouteError() {
 }
 
 function withSuspense(element: React.ReactNode) {
-  return <Suspense fallback={<FullScreenLoader />}>{element}</Suspense>;
+  return <Suspense fallback={<PageSkeleton />}>{element}</Suspense>;
 }
 
 export const router = createBrowserRouter([
   {
     path: "/login",
-    element: withSuspense(<LoginPage />),
+    element: <Suspense fallback={<FullScreenLoader />}><LoginPage /></Suspense>,
     handle: { titleKey: "login.title" },
     errorElement: <RouteError />,
   },

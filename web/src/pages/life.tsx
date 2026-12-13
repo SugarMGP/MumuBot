@@ -1,9 +1,11 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { lifeApi } from "@/api/client-endpoints";
+import { nextByPurpose, useLife } from "@/hooks/use-life";
 import { ApiError } from "@/api/client";
 import type { LifeData, LifeSchedule, LifeScheduleUpdate } from "@/api/types";
+import { AdminIcon } from "@/components/admin/icons";
 import { ConfirmDialog } from "@/components/admin/confirm-dialog";
 import { EditPanel } from "@/components/admin/edit-panel";
 import { PageHeader } from "@/components/admin/page-header";
@@ -81,19 +83,6 @@ function fromLocalInput(value: string): string {
   return Number.isNaN(date.getTime()) ? "" : date.toISOString();
 }
 
-function nextByPurpose(
-  schedules: LifeSchedule[],
-  purposes: string[],
-): LifeSchedule | undefined {
-  return schedules
-    .filter((item) => item.enabled && purposes.includes(item.purpose))
-    .sort(
-      (left, right) =>
-        new Date(left.next_run_at).getTime() -
-        new Date(right.next_run_at).getTime(),
-    )[0];
-}
-
 function StatusRow({
   label,
   value,
@@ -136,11 +125,7 @@ export default function LifePage() {
     else setForm(null);
   };
 
-  const query = useQuery({
-    queryKey: ["life"],
-    queryFn: lifeApi.get,
-    refetchInterval: 15_000,
-  });
+  const query = useLife();
 
   const applyData = (data: LifeData) => {
     queryClient.setQueryData(["life"], data);
@@ -286,6 +271,7 @@ export default function LifePage() {
       />
 
       <SectionCard
+        className="life-current"
         title={t("life.stateTitle")}
         actions={
           <div className="flex items-center gap-2">
@@ -305,12 +291,12 @@ export default function LifePage() {
           </div>
         }
       >
+        <p className="flex items-center gap-3 text-lg font-medium [overflow-wrap:anywhere]">
+          <AdminIcon name={state.awake ? "sparkle" : "moon"} className="size-5 shrink-0 text-primary" />
+          {state.activity || t("life.activityEmpty")}
+        </p>
         <div className="grid gap-x-10 gap-y-1 md:grid-cols-2">
           <div className="divide-y divide-border">
-            <StatusRow
-              label={t("life.activity")}
-              value={state.activity || t("life.activityEmpty")}
-            />
             <StatusRow
               label={t("life.activitySince")}
               value={formatDateTime(state.activity_since)}
@@ -374,13 +360,13 @@ export default function LifePage() {
                   <span className="text-destructive">
                     {errorLabel || state.last_error}
                     {errorLabel && state.last_error ? (
-                      <span className="mt-1 block text-xs text-muted-foreground/75">
+                      <span className="mt-1 block text-xs text-muted-foreground">
                         {state.last_error}
                       </span>
                     ) : null}
                   </span>
                 ) : (
-                  <span className="text-muted-foreground/60">
+                  <span className="text-muted-foreground">
                     {t("life.noError")}
                   </span>
                 )
@@ -400,7 +386,7 @@ export default function LifePage() {
         }
       >
         {data.schedules.length === 0 ? (
-          <p className="admin-body-text text-muted-foreground/60">{t("life.empty")}</p>
+          <p className="admin-body-text text-muted-foreground">{t("life.empty")}</p>
         ) : (
           <Table>
             <TableHeader>
@@ -437,7 +423,7 @@ export default function LifePage() {
                         <p className="admin-number text-xs text-muted-foreground">
                           {schedule.cron}
                         </p>
-                        <p className="text-xs text-muted-foreground/60">
+                        <p className="text-xs text-muted-foreground">
                           {t("life.nextFormat", {
                             time: formatDateTime(schedule.next_run_at),
                           })}

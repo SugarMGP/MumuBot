@@ -49,8 +49,8 @@ export function Chart({
 
   useEffect(() => {
     chart.current?.setOption(
-      { ...option, animation: !reducedMotion },
-      { notMerge: true, lazyUpdate: true },
+      { ...option, animation: !reducedMotion, animationDuration: 320, animationDurationUpdate: 200 },
+      { replaceMerge: ["series"], lazyUpdate: true },
     );
   }, [option, reducedMotion]);
 

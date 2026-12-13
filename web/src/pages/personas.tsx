@@ -64,6 +64,8 @@ export default function PersonasPage() {
   const [previewMode, setPreviewMode] = useState<PersonaSessionMode>("group");
   const [previewing, setPreviewing] = useState(false);
   const [busyAction, setBusyAction] = useState("");
+  const editorRef = useRef<HTMLTextAreaElement>(null);
+  const scrollPositions = useRef<Partial<Record<keyof PersonaTexts, number>>>({});
   const loadedKey = useRef("");
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -114,6 +116,7 @@ export default function PersonasPage() {
     const key = creating ? "new" : `id:${selectedID}`;
     if (!source || loadedKey.current === key) return;
     loadedKey.current = key;
+    scrollPositions.current = {};
     const nextTexts = promptTexts(source);
     const nextName = creating ? "" : detail.data!.name;
     const nextDescription = creating ? "" : detail.data!.description;
@@ -123,6 +126,10 @@ export default function PersonasPage() {
     setPersonaBaseline({ name: nextName, description: nextDescription, texts: nextTexts });
     setDraftVersion(creating ? 0 : detail.data!.version);
   }, [creating, selectedID, detail.data, template.data]);
+
+  useLayoutEffect(() => {
+    if (editorRef.current) editorRef.current.scrollTop = scrollPositions.current[activeDoc] ?? 0;
+  }, [selectedID, activeDoc, previewing, creating]);
 
   const personaDirty = name !== personaBaseline.name || description !== personaBaseline.description ||
     personaDocs.some(({ key }) => texts[key] !== personaBaseline.texts[key]);
@@ -354,6 +361,7 @@ export default function PersonasPage() {
   const activeDocument = personaDocs.find(({ key }) => key === activeDoc)!;
   const activeChars = Array.from(texts[activeDoc]).length;
   const busy = save.isPending || busyAction !== "";
+  const canSave = !busy && !versionConflict && !isBuiltin && Boolean(name.trim()) && promptsValid;
   const friendItems = friends.data?.items ?? [];
   const currentMaster = identity.data?.master_user_id ?? 0;
   const currentMasterInFriends = friendItems.some(
@@ -411,15 +419,13 @@ export default function PersonasPage() {
       />
 
       <Card>
-        <div className="admin-card-stack admin-card-pad">
+        <div className={cn("admin-card-stack admin-card-pad-compact", !identityEditing && "identity-strip")}>
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <h2 className="admin-card-title text-foreground">
                 {t("personas.identity.title")}
               </h2>
-              <p className="mt-1 admin-card-desc">
-                {t("personas.identity.description")}
-              </p>
+              {identityEditing && <p className="mt-1 admin-card-desc">{t("personas.identity.description")}</p>}
             </div>
             {identity.data?.master_user_id &&
             !identity.data.master_available ? (
@@ -485,9 +491,9 @@ export default function PersonasPage() {
               </Field>
             </div>
           ) : (
-            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-xl bg-muted/40 px-4 py-3">
+            <div className="flex flex-1 flex-wrap items-center gap-x-6 gap-y-2">
               <div>
-                <p className="admin-label-text text-muted-foreground/60">
+                <p className="admin-label-text text-muted-foreground">
                   {t("personas.identity.name")}
                 </p>
                 <p className="mt-1 text-sm font-medium text-foreground">
@@ -495,7 +501,7 @@ export default function PersonasPage() {
                 </p>
               </div>
               <div>
-                <p className="admin-label-text text-muted-foreground/60">
+                <p className="admin-label-text text-muted-foreground">
                   {t("personas.identity.master")}
                 </p>
                 <p className="mt-1 text-sm font-medium text-foreground">
@@ -530,7 +536,7 @@ export default function PersonasPage() {
             </div>
           ) : null}
 
-          {identityEditing ? <p className="admin-caption-text text-muted-foreground/75">
+          {identityEditing ? <p className="admin-caption-text text-muted-foreground">
             {t("personas.identity.variables")}
           </p> : null}
           {identity.isError || friends.isError ? (
@@ -563,7 +569,7 @@ export default function PersonasPage() {
               >
                 {t("common.cancel")}
               </Button>
-              <span className="text-xs text-muted-foreground/60">
+              <span className="text-xs text-muted-foreground">
                 {t("personas.identity.effectiveHint")}
               </span>
             </div>
@@ -571,7 +577,7 @@ export default function PersonasPage() {
         </div>
       </Card>
 
-      <div className="grid grid-cols-[clamp(240px,20vw,300px)_minmax(0,1fr)] items-start gap-4">
+      <div className="grid grid-cols-[clamp(194px,18vw,276px)_minmax(0,1fr)] items-start gap-4">
         <Card>
           <div className="admin-card-pad-compact space-y-3">
             <h2 className="admin-card-title-compact text-foreground">
@@ -597,11 +603,11 @@ export default function PersonasPage() {
                         : "border-border bg-card hover:border-primary/30",
                     )}
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="truncate text-sm font-medium text-foreground">
+                    <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                      <span className="text-sm font-medium text-foreground [overflow-wrap:anywhere]">
                         {preset.name}
                       </span>
-                      <span className="flex shrink-0 items-center gap-1">
+                      <span className="flex flex-wrap items-center gap-1 empty:hidden">
                         {preset.active ? (
                           <Badge variant="success">{t("personas.inUse")}</Badge>
                         ) : null}
@@ -612,7 +618,7 @@ export default function PersonasPage() {
                         ) : null}
                       </span>
                     </div>
-                    <p className="mt-0.5 text-xs text-muted-foreground/60">
+                    <p className="mt-0.5 text-xs text-muted-foreground">
                       {t("personas.updatedAt", {
                         time: formatDateTime(preset.updated_at),
                       })}
@@ -624,8 +630,12 @@ export default function PersonasPage() {
           </div>
         </Card>
 
-        <Card>
-          <div className="admin-card-stack admin-card-pad">
+        <Card className="min-w-0">
+          <div className="admin-card-stack admin-card-pad" onKeyDown={(event) => {
+            if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "s") return;
+            event.preventDefault();
+            if (canSave && !event.repeat) save.mutate();
+          }}>
             {(detail.isPending && !creating) ||
             (creating && template.isPending) ? (
               <PageSkeleton />
@@ -656,22 +666,24 @@ export default function PersonasPage() {
                   </div>
                 ) : null}
 
+                {isBuiltin ? (description && <p className="text-sm text-muted-foreground">{description}</p>) : (
                 <div className="admin-form-grid">
                   <Field label={t("personas.editor.name")}>
                     <Input
                       value={name}
                       onChange={(event) => setName(event.target.value)}
-                      disabled={isBuiltin || save.isPending}
+                      disabled={save.isPending}
                     />
                   </Field>
                   <Field label={t("personas.editor.description")}>
                     <Input
                       value={description}
                       onChange={(event) => setDescription(event.target.value)}
-                      disabled={isBuiltin || save.isPending}
+                      disabled={save.isPending}
                     />
                   </Field>
                 </div>
+                )}
 
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
                   <div className="flex flex-wrap gap-1">
@@ -680,6 +692,7 @@ export default function PersonasPage() {
                         key={key}
                         type="button"
                         aria-pressed={activeDoc === key}
+                        data-dirty={texts[key] !== personaBaseline.texts[key] || undefined}
                         onClick={() => setActiveDoc(key)}
                         className={cn(
                           "relative rounded-lg px-3 py-2 text-sm font-medium transition-colors",
@@ -738,13 +751,16 @@ export default function PersonasPage() {
                 ) : (
                   <div className="space-y-2">
                     <Textarea
-                      rows={20}
+                      key={`${selectedID}:${activeDoc}`}
+                      ref={editorRef}
+                      onScroll={(event) => { scrollPositions.current[activeDoc] = event.currentTarget.scrollTop; }}
+                      rows={16}
                       aria-label={t(`personas.editor.${activeDocument.label}`)}
                       value={texts[activeDoc]}
                       onChange={(event) => setTexts((before) => ({ ...before, [activeDoc]: event.target.value }))}
                       readOnly={isBuiltin}
                       disabled={save.isPending}
-                      className="min-h-96 font-sans text-sm leading-relaxed"
+                      className="h-[max(300px,calc(100dvh-460px))] min-h-64 font-sans text-sm leading-7 read-only:bg-muted/40"
                     />
                     <p className={cn("text-right text-xs", activeChars > activeDocument.limit ? "text-destructive" : "text-muted-foreground")}>
                       {t("personas.editor.charCount", { current: activeChars, limit: activeDocument.limit })}
@@ -752,22 +768,13 @@ export default function PersonasPage() {
                   </div>
                 )}
 
-                <div className="flex flex-wrap items-center gap-2 border-t border-border pt-4">
-                  <Button
-                    onClick={() => save.mutate()}
-                    disabled={
-                      busy ||
-                      versionConflict ||
-                      isBuiltin ||
-                      !name.trim() ||
-                      !promptsValid
-                    }
-                  >
+                <div className="admin-save-bar flex flex-wrap items-center gap-2">
+                  {!isBuiltin && <Button onClick={() => save.mutate()} disabled={!canSave} aria-keyshortcuts="Control+S Meta+S">
                     {save.isPending ? <Spinner /> : null}
                     {creating
                       ? t("personas.editor.creating")
                       : t("personas.editor.save")}
-                  </Button>
+                  </Button>}
                   {!creating && selected ? (
                     <>
                       <Button
@@ -778,11 +785,11 @@ export default function PersonasPage() {
                         {t("personas.editor.activate")}
                       </Button>
                       <Button
-                        variant="outline"
+                        variant={isBuiltin ? "default" : "outline"}
                         onClick={() => runAction("clone")}
                         disabled={busy || personaDirty}
                       >
-                        {t("personas.editor.clone")}
+                        {t(isBuiltin ? "personas.cloneToEdit" : "personas.editor.clone")}
                       </Button>
                       <Button
                         variant="outline"

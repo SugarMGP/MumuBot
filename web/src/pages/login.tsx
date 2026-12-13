@@ -1,15 +1,19 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Navigate, useNavigate, useSearchParams } from "react-router";
+import { ApiError } from "@/api/client";
 import { sessionApi } from "@/api/client-endpoints";
-import { toastApiError } from "@/components/admin/toast";
+import { useTheme } from "@/app/theme-provider";
+import dayScene from "@/assets/login-day.webp";
+import nightScene from "@/assets/login-night.webp";
+import { AdminIcon } from "@/components/admin/icons";
 import { PreferenceSwitchers } from "@/components/admin/switchers";
+import { toastApiError } from "@/components/admin/toast";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/form-controls";
 import { Spinner } from "@/components/ui/spinner";
 import { useSession } from "@/hooks/use-session";
-import { useState } from "react";
-import { ApiError } from "@/api/client";
 
 function safeNext(value: string | null): string {
   if (!value || !value.startsWith("/") || value.startsWith("//")) {
@@ -20,11 +24,13 @@ function safeNext(value: string | null): string {
 
 export default function LoginPage() {
   const { t } = useTranslation();
+  const { icon, resolved } = useTheme();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const queryClient = useQueryClient();
   const session = useSession();
   const [key, setKey] = useState("");
+  const [visible, setVisible] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const next = safeNext(searchParams.get("next"));
@@ -84,46 +90,56 @@ export default function LoginPage() {
       <div className="absolute right-6 top-6">
         <PreferenceSwitchers />
       </div>
-      <div className="admin-login-card w-full max-w-md rounded-2xl p-8">
-        <div className="flex items-center gap-3">
-          <span className="admin-icon-tile size-11 bg-primary/12 text-primary">
-            <img src="/favicon.svg" alt="" className="size-9" />
-          </span>
-          <div>
-            <h1 className="text-xl font-semibold text-foreground">
-              {t("login.title")}
-            </h1>
-            <p className="mt-1 text-sm text-muted-foreground">
-              {t("login.subtitle")}
-            </p>
+      <main className="admin-login-card login-spread overflow-hidden rounded-2xl">
+        <img
+          src={resolved === "dark" ? nightScene : dayScene}
+          className="h-full w-full object-cover object-top"
+          width={960}
+          height={960}
+          alt=""
+        />
+        <div className="login-content">
+          <div className="flex items-center gap-3 text-lg font-semibold tracking-tight">
+            <img src={icon} alt="" className="size-10 rounded-lg" />
+            {t("common.appName")}
           </div>
+          <h1 className="admin-page-title mt-8">{t("login.title")}</h1>
+          <form className="mt-7 space-y-4" onSubmit={submit}>
+            <div className="space-y-1.5">
+              <Label htmlFor="admin-key">{t("login.adminKey")}</Label>
+              <div className="relative">
+                <Input
+                  id="admin-key"
+                  type={visible ? "text" : "password"}
+                  autoComplete="current-password"
+                  autoFocus
+                  className="h-11 pr-12"
+                  placeholder={t("login.placeholder")}
+                  aria-invalid={Boolean(error)}
+                  aria-describedby={error ? "login-error" : undefined}
+                  value={key}
+                  onChange={(event) => { setError(""); setKey(event.target.value); }}
+                />
+                <Button type="button" variant="ghost" size="icon-sm"
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2"
+                  aria-label={t(visible ? "login.hideKey" : "login.showKey")}
+                  onClick={() => setVisible(!visible)}>
+                  <AdminIcon name={visible ? "eye-off" : "eye"} />
+                </Button>
+              </div>
+              {error && <p id="login-error" role="alert" className="text-sm text-destructive">{error}</p>}
+            </div>
+            <Button
+              type="submit"
+              className="h-11 w-full"
+              disabled={submitting || key.trim().length === 0}
+            >
+              {submitting ? <Spinner /> : null}
+              {submitting ? t("login.submitting") : t("login.submit")}
+            </Button>
+          </form>
         </div>
-        <form className="mt-7 space-y-4" onSubmit={submit}>
-          <div className="space-y-1.5">
-            <Label htmlFor="admin-key">{t("login.adminKey")}</Label>
-            <Input
-              id="admin-key"
-              type="password"
-              autoComplete="current-password"
-              autoFocus
-              placeholder={t("login.placeholder")}
-              value={key}
-              onChange={(event) => setKey(event.target.value)}
-            />
-            {error ? (
-              <p className="text-xs text-destructive">{error}</p>
-            ) : null}
-          </div>
-          <Button
-            type="submit"
-            className="w-full"
-            disabled={submitting || key.trim().length === 0}
-          >
-            {submitting ? <Spinner /> : null}
-            {submitting ? t("login.submitting") : t("login.submit")}
-          </Button>
-        </form>
-      </div>
+      </main>
     </div>
   );
 }
